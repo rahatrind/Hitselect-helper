@@ -1,6 +1,7 @@
 package dev.rahatrind.hitselecthelper;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -10,7 +11,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 
@@ -64,8 +65,8 @@ final class HitSelectEngine {
 
         HitSelectConfig config = HitSelectHelperClient.CONFIG;
         if (!config.masterEnabled || !config.strafeSmoothing || client.screen != null || client.player == null
-                || left.getKey().getType() != InputConstants.Type.KEYSYM
-                || right.getKey().getType() != InputConstants.Type.KEYSYM) {
+                || KeyBindingHelper.getBoundKeyOf(left).getType() != InputConstants.Type.KEYSYM
+                || KeyBindingHelper.getBoundKeyOf(right).getType() != InputConstants.Type.KEYSYM) {
             lastStrafeDirection = 0;
             strafeBlockedUntilMs = 0L;
             return;
@@ -321,7 +322,7 @@ final class HitSelectEngine {
             return;
         }
 
-        int selectedSlot = client.player.getInventory().selected;
+        int selectedSlot = client.player.getInventory().getSelectedSlot();
         if (lastSelectedSlot < 0) {
             lastSelectedSlot = selectedSlot;
         } else if (lastSelectedSlot != selectedSlot) {
@@ -337,7 +338,7 @@ final class HitSelectEngine {
             usedSlot = selectedSlot;
         } else if (!usingConsumable && wasUsingConsumable) {
             if (returnSlot >= 0 && selectedSlot == usedSlot) {
-                client.player.getInventory().selected = returnSlot;
+                client.player.getInventory().setSelectedSlot(returnSlot);
                 lastSelectedSlot = returnSlot;
             }
             returnSlot = -1;
@@ -347,8 +348,8 @@ final class HitSelectEngine {
     }
 
     private static boolean isConsumable(ItemStack stack) {
-        UseAnim animation = stack.getUseAnimation();
-        return animation == UseAnim.EAT || animation == UseAnim.DRINK;
+        ItemUseAnimation animation = stack.getUseAnimation();
+        return animation == ItemUseAnimation.EAT || animation == ItemUseAnimation.DRINK;
     }
 
     private static boolean isStillTargeted(Minecraft client, Entity target) {
@@ -362,10 +363,11 @@ final class HitSelectEngine {
     }
 
     private static boolean isPhysicalKeyboardKeyDown(Minecraft client, KeyMapping mapping) {
-        if (mapping.getKey().getType() != InputConstants.Type.KEYSYM) {
+        InputConstants.Key boundKey = KeyBindingHelper.getBoundKeyOf(mapping);
+        if (boundKey.getType() != InputConstants.Type.KEYSYM) {
             return mapping.isDown();
         }
-        return InputConstants.isKeyDown(client.getWindow().getWindow(), mapping.getKey().getValue());
+        return InputConstants.isKeyDown(client.getWindow().handle(), boundKey.getValue());
     }
 
     private static void cancelCombatWork(Minecraft client) {
