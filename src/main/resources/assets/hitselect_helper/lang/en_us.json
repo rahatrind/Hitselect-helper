@@ -1,0 +1,8 @@
+{
+  "key.hitselect_helper.settings": "Open HitSelect Helper Settings",
+  "key.hitselect_helper.panic": "HitSelect Helper Panic Toggle",
+  "screen.hitselect_helper.title": "HitSelect Helper Settings",
+  "screen.hitselect_helper.tuning_title": "HitSelect Helper Tuning",
+  "screen.hitselect_helper.tuning": "Timing & Performance",
+  "screen.hitselect_helper.combat": "Combat Options"
+}
