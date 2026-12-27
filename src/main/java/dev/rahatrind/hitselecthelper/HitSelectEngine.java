@@ -62,6 +62,9 @@ final class HitSelectEngine {
     private static int bucketReturnSlot = -1;
     private static int bucketUseSlot = -1;
     private static long bucketReturnAtMs;
+    private static boolean mlgWaterPlaced;
+    private static int mlgReturnSlot = -1;
+    private static long mlgReturnDeadlineMs;
 
     private HitSelectEngine() {
     }
@@ -334,17 +337,55 @@ final class HitSelectEngine {
                 swapped = true;
             }
         }
-        if (!swapped && config.mlg && player.fallDistance >= mlgThreshold(config, player) && !player.isInWater()
-                && canRunUhc(config, Feature.MLG, stable)) {
-            swapped = selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+        if (!swapped && config.mlg && canRunUhc(config, Feature.MLG, stable)) {
+            if (mlgWaterPlaced) {
+                swapped = true;
+                if (nowMs >= mlgReturnDeadlineMs) {
+                    mlgWaterPlaced = false;
+                    mlgReturnSlot = -1;
+                } else if (player.onGround() && client.hitResult instanceof BlockHitResult waterHit
+                        && isWaterSource(client, waterHit) && client.gameMode != null) {
+                    if (selectFirstHotbarItem(player, Items.BUCKET, null, null, null)) {
+                        InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, waterHit);
+                        if (result.consumesAction()) {
+                            rememberBucketReturn(player, mlgReturnSlot, nowMs);
+                            mlgWaterPlaced = false;
+                            mlgReturnSlot = -1;
+                        }
+                    }
+                }
+            } else if (player.fallDistance >= mlgThreshold(config, player) && !player.isInWater()) {
+                int oldSlot = player.getInventory().getSelectedSlot();
+                if (selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null)) {
+                    swapped = true;
+                    if (client.gameMode != null && client.hitResult instanceof BlockHitResult groundHit
+                            && isBlockDirectlyBelowPlayer(client, groundHit)) {
+                        InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, groundHit);
+                        if (result.consumesAction()) {
+                            mlgWaterPlaced = true;
+                            mlgReturnSlot = oldSlot;
+                            mlgReturnDeadlineMs = nowMs + 8_000L;
+                        }
+                    }
+                }
+            }
         } else if (!swapped && config.autoExtinguish && player.isOnFire() && !player.isInLava()
                 && canRunUhc(config, Feature.AUTO_EXTINGUISH, stable)) {
             swapped = selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+            if (swapped && client.gameMode != null && client.hitResult instanceof BlockHitResult groundHit
+                    && isBlockDirectlyBelowPlayer(client, groundHit)) {
+                client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, groundHit);
+            }
         } else if (!swapped && config.smartHealing && player.getHealth() <= config.healingHealth
                 && canRunUhc(config, Feature.SMART_HEALING, stable)
                 && (config.executionMode(Feature.SMART_HEALING) != ExecutionMode.SMART
                 || player.getAbsorptionAmount() <= 0.0F && !enemyClose)) {
             swapped = selectFirstHotbarItem(player, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, null, null);
+            if (swapped && !player.isUsingItem() && client.gameMode != null
+                    && (player.getMainHandItem().is(Items.GOLDEN_APPLE)
+                    || player.getMainHandItem().is(Items.ENCHANTED_GOLDEN_APPLE))) {
+                client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+            }
         } else if (!swapped && config.trapEscape && player.getBlockStateOn().is(Blocks.COBWEB)
                 && canRunUhc(config, Feature.TRAP_ESCAPE, stable)) {
             swapped = selectFirstHotbarItem(player, Items.SHEARS, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
@@ -395,6 +436,19 @@ final class HitSelectEngine {
     private static boolean isFluidSource(Minecraft client, BlockHitResult hit) {
         var fluid = client.level.getFluidState(hit.getBlockPos());
         return fluid.isSource() && (fluid.is(Fluids.WATER) || fluid.is(Fluids.LAVA));
+    }
+
+    private static boolean isWaterSource(Minecraft client, BlockHitResult hit) {
+        var fluid = client.level.getFluidState(hit.getBlockPos());
+        return fluid.isSource() && fluid.is(Fluids.WATER);
+    }
+
+    private static boolean isBlockDirectlyBelowPlayer(Minecraft client, BlockHitResult hit) {
+        var pos = hit.getBlockPos();
+        Player player = client.player;
+        return pos.getX() == player.getBlockX() && pos.getZ() == player.getBlockZ()
+                && pos.getY() <= player.getBlockY() && player.getY() - pos.getY() <= 4.5
+                && client.level.getBlockState(pos).blocksMotion();
     }
 
     private static boolean selectFirstHotbarItem(Player player, Item first, Item second, Item third, Item fourth) {
@@ -575,6 +629,9 @@ final class HitSelectEngine {
             pendingBucketReturn = false;
             bucketReturnSlot = -1;
             bucketUseSlot = -1;
+            mlgWaterPlaced = false;
+            mlgReturnSlot = -1;
+            mlgReturnDeadlineMs = 0L;
         }
         if (lastSelectedSlot < 0) {
             lastSelectedSlot = selectedSlot;
