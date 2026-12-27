@@ -330,7 +330,7 @@ final class HitSelectEngine {
             if (selectFirstHotbarItem(player, Items.BUCKET, null, null, null)) {
                 rememberBucketReturn(player, oldSlot, nowMs);
                 nextDrainAtMs = nowMs + 1_000L;
-                client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, blockHit);
+                client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, blockHit);
                 swapped = true;
             }
         }
@@ -362,7 +362,7 @@ final class HitSelectEngine {
                 int oldSlot = player.getInventory().getSelectedSlot();
                 if (selectFirstHotbarItem(player, Items.BUCKET, null, null, null)) {
                     rememberBucketReturn(player, oldSlot, nowMs);
-                    client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, blockHit);
+                    client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, blockHit);
                 }
             } else if (config.mlg) {
                 selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
