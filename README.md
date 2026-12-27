@@ -6,9 +6,11 @@ Lightweight client-side Fabric mod for Minecraft Java 1.21.11. It has no in-game
 
 - **H** toggles the master panic switch; both keys can be rebound under **Options → Controls**.
 - The settings screen has per-feature toggles, a hitselect mode selector, and delay/CPS/performance sliders. Changes are written asynchronously to `config/hitselect_helper.json`.
+- PvP Core and UHC pages provide `MANUAL`, `AUTO`, and `SMART` modes, plus global presets. UHC has a separate master switch and tuning page. **J** (rebindable in Controls) triggers a manual UHC quick-swap action.
 - `MANUAL_HELPER` never generates attacks; when enabled, hit recovery plus a full attack cooldown can produce a short audio cue.
 - `PAUSE` can defer a manually initiated attack until the selected timing/cooldown conditions are met. `BURST` can issue up to two follow-up attacks after a manual attack. Disable these modes or follow your server's rules if automated inputs are not allowed.
-- The sprint, strafe, queue, and hotbar helpers are local input conveniences. The optimization option samples local FPS and client tick duration; a client mod cannot accurately read server TPS or guarantee hit registration over the network.
+- UHC helpers include source-fluid scooping, hotbar selection for MLG, fire, healing, lava, and cobweb tools, plus durability sound warnings. Auto-selection does not automatically place every selected item; water/lava placement and projectile use may still require your own click. Server plugins can deny or alter interactions.
+- `SMART` currently uses local FPS and limited target/health context. Ping compensation can adjust queued timing from client-reported player-list latency, but a client mod cannot read authoritative server TPS or guarantee hit registration.
 
 The mod does not bypass server protections. Use only on servers where these input helpers are permitted.
 

@@ -9,10 +9,16 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -46,6 +52,16 @@ final class HitSelectEngine {
     private static long strafeBlockedUntilMs;
     private static boolean leftWasSuppressed;
     private static boolean rightWasSuppressed;
+    private static boolean previousReadyCue;
+    private static boolean previousCritWindow;
+    private static int previousCueHurtTime;
+    private static long nextDrainAtMs;
+    private static long nextLavaSelectAtMs;
+    private static boolean previousDurabilityWarning;
+    private static boolean pendingBucketReturn;
+    private static int bucketReturnSlot = -1;
+    private static int bucketUseSlot = -1;
+    private static long bucketReturnAtMs;
 
     private HitSelectEngine() {
     }
@@ -53,23 +69,31 @@ final class HitSelectEngine {
     static void onStartTick(Minecraft client) {
         KeyMapping left = client.options.keyLeft;
         KeyMapping right = client.options.keyRight;
+        HitSelectConfig config = HitSelectHelperClient.CONFIG;
+        boolean active = config.masterEnabled && config.strafeSmoothing && client.screen == null && client.player != null
+                && KeyBindingHelper.getBoundKeyOf(left).getType() == InputConstants.Type.KEYSYM
+                && KeyBindingHelper.getBoundKeyOf(right).getType() == InputConstants.Type.KEYSYM;
+        if (!active) {
+            if (leftWasSuppressed) {
+                left.setDown(isPhysicalKeyboardKeyDown(client, left));
+                leftWasSuppressed = false;
+            }
+            if (rightWasSuppressed) {
+                right.setDown(isPhysicalKeyboardKeyDown(client, right));
+                rightWasSuppressed = false;
+            }
+            lastStrafeDirection = 0;
+            strafeBlockedUntilMs = 0L;
+            return;
+        }
+
         boolean leftDown = isPhysicalKeyboardKeyDown(client, left);
         boolean rightDown = isPhysicalKeyboardKeyDown(client, right);
-
         if (leftWasSuppressed || rightWasSuppressed) {
             left.setDown(leftDown);
             right.setDown(rightDown);
             leftWasSuppressed = false;
             rightWasSuppressed = false;
-        }
-
-        HitSelectConfig config = HitSelectHelperClient.CONFIG;
-        if (!config.masterEnabled || !config.strafeSmoothing || client.screen != null || client.player == null
-                || KeyBindingHelper.getBoundKeyOf(left).getType() != InputConstants.Type.KEYSYM
-                || KeyBindingHelper.getBoundKeyOf(right).getType() != InputConstants.Type.KEYSYM) {
-            lastStrafeDirection = 0;
-            strafeBlockedUntilMs = 0L;
-            return;
         }
 
         long nowMs = System.nanoTime() / 1_000_000L;
@@ -104,7 +128,8 @@ final class HitSelectEngine {
             return InteractionResult.PASS;
         }
         if (!config.timingHelper && !config.cooldownSync && !config.hitStop && !config.autoWTap
-                && !config.inputQueuing && !config.cpsRhythm && config.mode != HitSelectMode.BURST) {
+                && !config.inputQueuing && !config.cpsRhythm && !config.comboLimiter
+                && config.mode != HitSelectMode.BURST) {
             return InteractionResult.PASS;
         }
         if (config.playersOnly && !(target instanceof Player)) {
@@ -112,7 +137,7 @@ final class HitSelectEngine {
         }
 
         long nowMs = System.nanoTime() / 1_000_000L;
-        if (mustWait(player, config, nowMs)) {
+        if (mustWait(player, config, nowMs, target)) {
             if (config.inputQueuing || config.mode == HitSelectMode.PAUSE) {
                 queueAttack(target, nowMs, config);
             }
@@ -123,7 +148,7 @@ final class HitSelectEngine {
         return InteractionResult.PASS;
     }
 
-    static void onEndTick(Minecraft client) {
+    static void onEndTick(Minecraft client, boolean manualUhcAction) {
         long nowNanos = System.nanoTime();
         long nowMs = nowNanos / 1_000_000L;
         HitSelectConfig config = HitSelectHelperClient.CONFIG;
@@ -142,7 +167,7 @@ final class HitSelectEngine {
             return;
         }
 
-        if (config.autoOptimization
+        if (config.autoOptimization && isAutomatic(config, Feature.AUTO_OPTIMIZATION)
                 && (client.getFps() < config.fpsThreshold || tickDuration > TICK_STALL_NANOS)) {
             throttleUntilMs = nowMs + 1_000L;
         }
@@ -151,10 +176,12 @@ final class HitSelectEngine {
         processQueuedAttack(client, config, nowMs);
         processBurst(client, config, nowMs);
         processSprintReset(client, config, nowMs);
+        processPassiveCombatCues(client, config);
 
         if (!config.autoOptimization || nowMs >= throttleUntilMs || (tickCount & 3) == 0) {
-            processHotbarReturn(client, config);
+            processHotbarReturn(client, config, nowMs);
         }
+        processUhcHelpers(client, config, nowMs, manualUhcAction);
     }
 
     static void onPanicDisabled(Minecraft client) {
@@ -169,26 +196,230 @@ final class HitSelectEngine {
     private static boolean hasCombatFeature(HitSelectConfig config) {
         return config.timingHelper || config.cooldownSync || config.hitStop || config.autoWTap
                 || config.strafeSmoothing || config.smartHotbarReturn || config.inputQueuing
-                || config.autoOptimization || config.cpsRhythm || config.mode == HitSelectMode.BURST;
+                || config.cpsRhythm || config.mode == HitSelectMode.BURST
+                || config.jumpReset || config.shieldCue || config.shieldHelper || config.comboLimiter
+                || config.pingCompensation || config.critTiming || config.uhcMasterEnabled && config.masterEnabled
+                && (config.autoDrain || config.mlg || config.autoLava || config.trapEscape
+                || config.smartHealing || config.autoExtinguish || config.projectileSwap || config.durabilityCue);
     }
 
-    private static boolean mustWait(Player player, HitSelectConfig config, long nowMs) {
-        if (config.timingHelper && config.mode == HitSelectMode.PAUSE) {
-            if (player.hurtTime > 0 || (!config.cpsRhythm && player.getAttackStrengthScale(0.0F) < 1.0F)) {
+    private static boolean mustWait(Player player, HitSelectConfig config, long nowMs, Entity target) {
+        if (config.timingHelper && config.mode == HitSelectMode.PAUSE
+                && isAutomatic(config, Feature.TIMING_HELPER, target)) {
+            if (player.hurtTime > 0 || (!config.cpsRhythm && !config.comboLimiter
+                    && player.getAttackStrengthScale(0.0F) < 1.0F)) {
                 return true;
             }
         }
-        if (config.hitStop && player.hurtTime > 0) {
+        if (config.hitStop && player.hurtTime > 0 && isAutomatic(config, Feature.HIT_STOP, target)) {
             return true;
         }
-        if (config.cooldownSync && player.getAttackStrengthScale(0.0F) < 1.0F) {
+        if (config.cooldownSync && player.getAttackStrengthScale(0.0F) < 1.0F
+                && isAutomatic(config, Feature.COOLDOWN_SYNC, target)) {
             return true;
         }
-        if (config.mode == HitSelectMode.BURST && !config.cpsRhythm
+        if (config.mode == HitSelectMode.BURST && isAutomatic(config, Feature.TIMING_HELPER) && !config.cpsRhythm
                 && player.getAttackStrengthScale(0.0F) < 1.0F) {
             return true;
         }
-        return config.cpsRhythm && nowMs < nextCpsAtMs;
+        boolean cpsLimitActive = config.cpsRhythm && isAutomatic(config, Feature.CPS_RHYTHM, target)
+                || config.comboLimiter && isAutomatic(config, Feature.COMBO_LIMITER, target);
+        return cpsLimitActive && nowMs < nextCpsAtMs;
+    }
+
+    private static boolean isAutomatic(HitSelectConfig config, Feature feature) {
+        ExecutionMode mode = config.executionMode(feature);
+        if (mode == ExecutionMode.MANUAL) {
+            return false;
+        }
+        if (mode == ExecutionMode.SMART && config.autoOptimization) {
+            return Minecraft.getInstance().getFps() >= config.fpsThreshold;
+        }
+        return true;
+    }
+
+    private static boolean isAutomatic(HitSelectConfig config, Feature feature, Entity target) {
+        if (!isAutomatic(config, feature)) {
+            return false;
+        }
+        if (config.executionMode(feature) == ExecutionMode.SMART) {
+            Minecraft client = Minecraft.getInstance();
+            return target != null && target.isAlive() && client.player != null
+                    && client.player.getHealth() > 4.0F && client.player.distanceTo(target) <= 4.5F;
+        }
+        return true;
+    }
+
+    private static void processPassiveCombatCues(Minecraft client, HitSelectConfig config) {
+        Player player = client.player;
+        if (config.shieldCue && isPassiveCueActive(config, Feature.SHIELD_CUE)) {
+            boolean ready = player.getAttackStrengthScale(0.0F) >= 1.0F;
+            if (ready && !previousReadyCue) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.6F));
+            }
+            previousReadyCue = ready;
+        } else {
+            previousReadyCue = false;
+        }
+
+        if (config.critTiming && isPassiveCueActive(config, Feature.CRIT_TIMING)) {
+            boolean critWindow = !player.onGround() && player.getDeltaMovement().y < 0.0
+                    && player.getAttackStrengthScale(0.0F) >= 1.0F;
+            if (critWindow && !previousCritWindow) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, 0.65F));
+            }
+            previousCritWindow = critWindow;
+        } else {
+            previousCritWindow = false;
+        }
+
+        if (player.hurtTime > previousCueHurtTime) {
+            if (config.jumpReset && isPassiveCueActive(config, Feature.JUMP_RESET) && player.onGround()) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.5F));
+            }
+            if (config.shieldHelper && isPassiveCueActive(config, Feature.SHIELD_HELPER)
+                    && player.getOffhandItem().is(Items.SHIELD)) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.7F));
+            }
+        }
+        previousCueHurtTime = player.hurtTime;
+
+        boolean durabilityLow = config.uhcMasterEnabled && config.durabilityCue
+                && isPassiveCueActive(config, Feature.DURABILITY_CUE)
+                && (isDurabilityLow(player.getMainHandItem(), config.durabilityPercent)
+                || isDurabilityLow(player.getOffhandItem(), config.durabilityPercent)
+                || isDurabilityLow(player.getItemBySlot(EquipmentSlot.HEAD), config.durabilityPercent)
+                || isDurabilityLow(player.getItemBySlot(EquipmentSlot.CHEST), config.durabilityPercent)
+                || isDurabilityLow(player.getItemBySlot(EquipmentSlot.LEGS), config.durabilityPercent)
+                || isDurabilityLow(player.getItemBySlot(EquipmentSlot.FEET), config.durabilityPercent));
+        if (durabilityLow && !previousDurabilityWarning) {
+            client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS, 0.7F));
+        }
+        previousDurabilityWarning = durabilityLow;
+    }
+
+    private static boolean isDurabilityLow(ItemStack stack, int thresholdPercent) {
+        if (stack.isEmpty() || !stack.isDamageableItem()) {
+            return false;
+        }
+        return (stack.getMaxDamage() - stack.getDamageValue()) * 100 / stack.getMaxDamage() <= thresholdPercent;
+    }
+
+    private static boolean isPassiveCueActive(HitSelectConfig config, Feature feature) {
+        return config.executionMode(feature) == ExecutionMode.MANUAL || isAutomatic(config, feature);
+    }
+
+    private static void processUhcHelpers(Minecraft client, HitSelectConfig config, long nowMs, boolean manualAction) {
+        if (!config.uhcMasterEnabled) {
+            return;
+        }
+        if (!config.autoDrain && !config.mlg && !config.autoLava && !config.trapEscape
+                && !config.smartHealing && !config.autoExtinguish && !config.projectileSwap) {
+            return;
+        }
+        Player player = client.player;
+        boolean stable = !config.autoOptimization || client.getFps() >= config.fpsThreshold;
+        Entity target = client.hitResult instanceof EntityHitResult hit ? hit.getEntity() : null;
+        boolean enemyClose = target instanceof Player && target.isAlive() && player.distanceTo(target) <= 5.0F;
+
+        boolean swapped = false;
+        if (config.autoDrain && nowMs >= nextDrainAtMs && client.hitResult instanceof BlockHitResult blockHit
+                && isFluidSource(client, blockHit) && canRunUhc(config, Feature.AUTO_DRAIN, stable)
+                && client.gameMode != null) {
+            int oldSlot = player.getInventory().getSelectedSlot();
+            if (selectFirstHotbarItem(player, Items.BUCKET, null, null, null)) {
+                rememberBucketReturn(player, oldSlot, nowMs);
+                nextDrainAtMs = nowMs + 1_000L;
+                client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, blockHit);
+                swapped = true;
+            }
+        }
+        if (!swapped && config.mlg && player.fallDistance >= mlgThreshold(config, player) && !player.isInWater()
+                && canRunUhc(config, Feature.MLG, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+        } else if (!swapped && config.autoExtinguish && player.isOnFire() && !player.isInLava()
+                && canRunUhc(config, Feature.AUTO_EXTINGUISH, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+        } else if (!swapped && config.smartHealing && player.getHealth() <= config.healingHealth
+                && canRunUhc(config, Feature.SMART_HEALING, stable)
+                && (config.executionMode(Feature.SMART_HEALING) != ExecutionMode.SMART
+                || player.getAbsorptionAmount() <= 0.0F && !enemyClose)) {
+            swapped = selectFirstHotbarItem(player, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, null, null);
+        } else if (!swapped && config.trapEscape && player.getBlockStateOn().is(Blocks.COBWEB)
+                && canRunUhc(config, Feature.TRAP_ESCAPE, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.SHEARS, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
+        } else if (!swapped && config.autoLava && nowMs >= nextLavaSelectAtMs && enemyClose
+                && canRunUhc(config, Feature.AUTO_LAVA, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.LAVA_BUCKET, null, null, null);
+            if (swapped) {
+                nextLavaSelectAtMs = nowMs + config.lavaDelayMs;
+            }
+        }
+        if (manualAction) {
+            if (config.autoDrain
+                    && client.hitResult instanceof BlockHitResult blockHit
+                    && isFluidSource(client, blockHit) && client.gameMode != null) {
+                int oldSlot = player.getInventory().getSelectedSlot();
+                if (selectFirstHotbarItem(player, Items.BUCKET, null, null, null)) {
+                    rememberBucketReturn(player, oldSlot, nowMs);
+                    client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, blockHit);
+                }
+            } else if (config.mlg) {
+                selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+            } else if (config.autoExtinguish) {
+                selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+            } else if (config.smartHealing) {
+                selectFirstHotbarItem(player, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, null, null);
+            } else if (config.autoLava) {
+                selectFirstHotbarItem(player, Items.LAVA_BUCKET, null, null, null);
+            } else if (config.trapEscape) {
+                selectFirstHotbarItem(player, Items.SHEARS, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
+            } else if (config.projectileSwap) {
+                selectFirstHotbarItem(player, Items.FISHING_ROD, Items.SNOWBALL, Items.EGG, null);
+            }
+        }
+    }
+
+    private static boolean canRunUhc(HitSelectConfig config, Feature feature, boolean stable) {
+        ExecutionMode mode = config.executionMode(feature);
+        return mode != ExecutionMode.MANUAL && (mode != ExecutionMode.SMART || stable);
+    }
+
+    private static float mlgThreshold(HitSelectConfig config, Player player) {
+        if (config.executionMode(Feature.MLG) == ExecutionMode.SMART) {
+            return Math.max(config.mlgFallDistance, player.getHealth() + 3.0F);
+        }
+        return config.mlgFallDistance;
+    }
+
+    private static boolean isFluidSource(Minecraft client, BlockHitResult hit) {
+        var fluid = client.level.getFluidState(hit.getBlockPos());
+        return fluid.isSource() && (fluid.is(Fluids.WATER) || fluid.is(Fluids.LAVA));
+    }
+
+    private static boolean selectFirstHotbarItem(Player player, Item first, Item second, Item third, Item fourth) {
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (matches(stack, first) || matches(stack, second) || matches(stack, third) || matches(stack, fourth)) {
+                player.getInventory().setSelectedSlot(slot);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matches(ItemStack stack, Item item) {
+        return item != null && stack.is(item);
+    }
+
+    private static void rememberBucketReturn(Player player, int oldSlot, long nowMs) {
+        int bucketSlot = player.getInventory().getSelectedSlot();
+        if (oldSlot >= 0 && oldSlot != bucketSlot) {
+            pendingBucketReturn = true;
+            bucketReturnSlot = oldSlot;
+            bucketUseSlot = bucketSlot;
+            bucketReturnAtMs = nowMs + 50L;
+        }
     }
 
     private static void queueAttack(Entity target, long nowMs, HitSelectConfig config) {
@@ -196,6 +427,13 @@ final class HitSelectEngine {
             return;
         }
         int delay = randomDelay(config);
+        if (config.pingCompensation && isAutomatic(config, Feature.PING_COMPENSATION, target)) {
+            var connection = Minecraft.getInstance().getConnection();
+            var info = connection == null ? null : connection.getPlayerInfo(Minecraft.getInstance().player.getUUID());
+            if (info != null) {
+                delay += Math.min(200, Math.max(0, info.getLatency() / 2));
+            }
+        }
         queuedTarget = target;
         queuedAtMs = nowMs + delay;
         queuedUntilMs = nowMs + Math.max(config.queueWindowMs, delay + 100L);
@@ -209,7 +447,7 @@ final class HitSelectEngine {
             queuedTarget = null;
             return;
         }
-        if (nowMs < queuedAtMs || mustWait(client.player, config, nowMs) || client.gameMode == null) {
+        if (nowMs < queuedAtMs || mustWait(client.player, config, nowMs, queuedTarget) || client.gameMode == null) {
             return;
         }
 
@@ -228,12 +466,14 @@ final class HitSelectEngine {
         if (burstTarget == null) {
             return;
         }
-        if (config.mode != HitSelectMode.BURST || !config.masterEnabled || nowMs > burstUntilMs
+        if (config.mode != HitSelectMode.BURST || !config.masterEnabled
+                || !isAutomatic(config, Feature.TIMING_HELPER, burstTarget) || nowMs > burstUntilMs
                 || !isStillTargeted(client, burstTarget)) {
             clearBurst();
             return;
         }
-        if (burstRemaining == 0 || nowMs < burstNextAtMs || mustWait(client.player, config, nowMs)
+        if (burstRemaining == 0 || nowMs < burstNextAtMs
+                || mustWait(client.player, config, nowMs, burstTarget)
                 || client.gameMode == null) {
             return;
         }
@@ -254,13 +494,15 @@ final class HitSelectEngine {
     }
 
     private static void attackWasIssued(Entity target, long nowMs, HitSelectConfig config) {
-        if (config.cpsRhythm) {
+        if (config.cpsRhythm && isAutomatic(config, Feature.CPS_RHYTHM, target)
+                || config.comboLimiter && isAutomatic(config, Feature.COMBO_LIMITER, target)) {
             nextCpsAtMs = nowMs + Math.max(1, 1_000 / config.targetCps);
         }
         if (config.autoWTap) {
             sprintResetRequested = true;
         }
-        if (config.mode == HitSelectMode.BURST && burstTarget == null) {
+        if (config.mode == HitSelectMode.BURST && isAutomatic(config, Feature.TIMING_HELPER, target)
+                && burstTarget == null) {
             burstTarget = target;
             burstRemaining = 2;
             burstNextAtMs = nowMs + randomDelay(config);
@@ -312,17 +554,28 @@ final class HitSelectEngine {
         previousHurtTime = hurtTime;
     }
 
-    private static void processHotbarReturn(Minecraft client, HitSelectConfig config) {
-        if (!config.smartHotbarReturn) {
+    private static void processHotbarReturn(Minecraft client, HitSelectConfig config, long nowMs) {
+        if (!config.smartHotbarReturn && !(config.uhcMasterEnabled && config.smartHealing)
+                && !(config.uhcMasterEnabled && config.autoDrain)) {
             lastSelectedSlot = -1;
             previousSelectedSlot = -1;
             returnSlot = -1;
             usedSlot = -1;
             wasUsingConsumable = false;
+            pendingBucketReturn = false;
             return;
         }
 
         int selectedSlot = client.player.getInventory().getSelectedSlot();
+        if (pendingBucketReturn && nowMs >= bucketReturnAtMs) {
+            if (selectedSlot == bucketUseSlot && bucketReturnSlot >= 0) {
+                client.player.getInventory().setSelectedSlot(bucketReturnSlot);
+                selectedSlot = bucketReturnSlot;
+            }
+            pendingBucketReturn = false;
+            bucketReturnSlot = -1;
+            bucketUseSlot = -1;
+        }
         if (lastSelectedSlot < 0) {
             lastSelectedSlot = selectedSlot;
         } else if (lastSelectedSlot != selectedSlot) {
@@ -375,6 +628,9 @@ final class HitSelectEngine {
         clearBurst();
         counterCuePending = false;
         sprintResetRequested = false;
+        pendingBucketReturn = false;
+        bucketReturnSlot = -1;
+        bucketUseSlot = -1;
         if (restoreSprint && client.player != null && client.options.keyUp.isDown()) {
             client.player.setSprinting(true);
         }

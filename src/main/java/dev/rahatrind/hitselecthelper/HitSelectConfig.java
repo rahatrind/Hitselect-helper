@@ -1,5 +1,8 @@
 package dev.rahatrind.hitselecthelper;
 
+import java.util.HashMap;
+import java.util.Map;
+
 final class HitSelectConfig {
     boolean masterEnabled = true;
     boolean timingHelper = true;
@@ -13,6 +16,23 @@ final class HitSelectConfig {
     boolean playersOnly = true;
     boolean cpsRhythm;
     HitSelectMode mode = HitSelectMode.MANUAL_HELPER;
+    boolean jumpReset;
+    boolean shieldCue;
+    boolean shieldHelper;
+    boolean comboLimiter;
+    boolean pingCompensation;
+    boolean critTiming;
+    boolean uhcMasterEnabled = true;
+    boolean autoDrain;
+    boolean mlg;
+    boolean autoLava;
+    boolean trapEscape;
+    boolean smartHealing;
+    boolean autoExtinguish;
+    boolean projectileSwap;
+    boolean durabilityCue;
+    ExecutionMode globalExecutionMode = ExecutionMode.MANUAL;
+    Map<String, ExecutionMode> executionModes = new HashMap<>();
     int minDelayMs = 20;
     int maxDelayMs = 60;
     int sprintResetMs = 70;
@@ -20,6 +40,10 @@ final class HitSelectConfig {
     int strafeSmoothingMs = 35;
     int queueWindowMs = 1_000;
     int fpsThreshold = 30;
+    int mlgFallDistance = 8;
+    int healingHealth = 10;
+    int lavaDelayMs = 150;
+    int durabilityPercent = 20;
 
     void normalize() {
         minDelayMs = clamp(minDelayMs, 0, 500);
@@ -29,8 +53,90 @@ final class HitSelectConfig {
         strafeSmoothingMs = clamp(strafeSmoothingMs, 0, 150);
         queueWindowMs = clamp(queueWindowMs, 50, 1_500);
         fpsThreshold = clamp(fpsThreshold, 15, 120);
+        mlgFallDistance = clamp(mlgFallDistance, 3, 40);
+        healingHealth = clamp(healingHealth, 1, 20);
+        lavaDelayMs = clamp(lavaDelayMs, 0, 1_000);
+        durabilityPercent = clamp(durabilityPercent, 5, 50);
         if (mode == null) {
             mode = HitSelectMode.MANUAL_HELPER;
+        }
+        if (globalExecutionMode == null) {
+            globalExecutionMode = ExecutionMode.MANUAL;
+        }
+        if (executionModes == null) {
+            executionModes = new HashMap<>();
+        }
+        for (Feature feature : Feature.values()) {
+            if (executionModes.get(feature.name()) == null) {
+                executionModes.put(feature.name(), globalExecutionMode);
+            }
+        }
+    }
+
+    ExecutionMode executionMode(Feature feature) {
+        ExecutionMode value = executionModes.get(feature.name());
+        return value == null ? ExecutionMode.MANUAL : value;
+    }
+
+    void setExecutionMode(Feature feature, ExecutionMode mode) {
+        executionModes.put(feature.name(), mode);
+    }
+
+    boolean isEnabled(Feature feature) {
+        return switch (feature) {
+            case TIMING_HELPER -> timingHelper;
+            case COOLDOWN_SYNC -> cooldownSync;
+            case HIT_STOP -> hitStop;
+            case AUTO_WTAP -> autoWTap;
+            case STRAFE_SMOOTHING -> strafeSmoothing;
+            case HOTBAR_RETURN -> smartHotbarReturn;
+            case INPUT_QUEUING -> inputQueuing;
+            case AUTO_OPTIMIZATION -> autoOptimization;
+            case CPS_RHYTHM -> cpsRhythm;
+            case PLAYERS_ONLY -> playersOnly;
+            case JUMP_RESET -> jumpReset;
+            case SHIELD_CUE -> shieldCue;
+            case SHIELD_HELPER -> shieldHelper;
+            case COMBO_LIMITER -> comboLimiter;
+            case PING_COMPENSATION -> pingCompensation;
+            case CRIT_TIMING -> critTiming;
+            case AUTO_DRAIN -> autoDrain;
+            case MLG -> mlg;
+            case AUTO_LAVA -> autoLava;
+            case TRAP_ESCAPE -> trapEscape;
+            case SMART_HEALING -> smartHealing;
+            case AUTO_EXTINGUISH -> autoExtinguish;
+            case PROJECTILE_SWAP -> projectileSwap;
+            case DURABILITY_CUE -> durabilityCue;
+        };
+    }
+
+    void setEnabled(Feature feature, boolean enabled) {
+        switch (feature) {
+            case TIMING_HELPER -> timingHelper = enabled;
+            case COOLDOWN_SYNC -> cooldownSync = enabled;
+            case HIT_STOP -> hitStop = enabled;
+            case AUTO_WTAP -> autoWTap = enabled;
+            case STRAFE_SMOOTHING -> strafeSmoothing = enabled;
+            case HOTBAR_RETURN -> smartHotbarReturn = enabled;
+            case INPUT_QUEUING -> inputQueuing = enabled;
+            case AUTO_OPTIMIZATION -> autoOptimization = enabled;
+            case CPS_RHYTHM -> cpsRhythm = enabled;
+            case PLAYERS_ONLY -> playersOnly = enabled;
+            case JUMP_RESET -> jumpReset = enabled;
+            case SHIELD_CUE -> shieldCue = enabled;
+            case SHIELD_HELPER -> shieldHelper = enabled;
+            case COMBO_LIMITER -> comboLimiter = enabled;
+            case PING_COMPENSATION -> pingCompensation = enabled;
+            case CRIT_TIMING -> critTiming = enabled;
+            case AUTO_DRAIN -> autoDrain = enabled;
+            case MLG -> mlg = enabled;
+            case AUTO_LAVA -> autoLava = enabled;
+            case TRAP_ESCAPE -> trapEscape = enabled;
+            case SMART_HEALING -> smartHealing = enabled;
+            case AUTO_EXTINGUISH -> autoExtinguish = enabled;
+            case PROJECTILE_SWAP -> projectileSwap = enabled;
+            case DURABILITY_CUE -> durabilityCue = enabled;
         }
     }
 
@@ -48,6 +154,23 @@ final class HitSelectConfig {
         copy.playersOnly = playersOnly;
         copy.cpsRhythm = cpsRhythm;
         copy.mode = mode;
+        copy.jumpReset = jumpReset;
+        copy.shieldCue = shieldCue;
+        copy.shieldHelper = shieldHelper;
+        copy.comboLimiter = comboLimiter;
+        copy.pingCompensation = pingCompensation;
+        copy.critTiming = critTiming;
+        copy.uhcMasterEnabled = uhcMasterEnabled;
+        copy.autoDrain = autoDrain;
+        copy.mlg = mlg;
+        copy.autoLava = autoLava;
+        copy.trapEscape = trapEscape;
+        copy.smartHealing = smartHealing;
+        copy.autoExtinguish = autoExtinguish;
+        copy.projectileSwap = projectileSwap;
+        copy.durabilityCue = durabilityCue;
+        copy.globalExecutionMode = globalExecutionMode;
+        copy.executionModes = new HashMap<>(executionModes);
         copy.minDelayMs = minDelayMs;
         copy.maxDelayMs = maxDelayMs;
         copy.sprintResetMs = sprintResetMs;
@@ -55,6 +178,10 @@ final class HitSelectConfig {
         copy.strafeSmoothingMs = strafeSmoothingMs;
         copy.queueWindowMs = queueWindowMs;
         copy.fpsThreshold = fpsThreshold;
+        copy.mlgFallDistance = mlgFallDistance;
+        copy.healingHealth = healingHealth;
+        copy.lavaDelayMs = lavaDelayMs;
+        copy.durabilityPercent = durabilityPercent;
         return copy;
     }
 
