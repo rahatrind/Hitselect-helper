@@ -367,7 +367,7 @@ final class HitSelectEngine {
         if (boundKey.getType() != InputConstants.Type.KEYSYM) {
             return mapping.isDown();
         }
-        return InputConstants.isKeyDown(client.getWindow().handle(), boundKey.getValue());
+        return InputConstants.isKeyDown(client.getWindow(), boundKey.getValue());
     }
 
     private static void cancelCombatWork(Minecraft client) {
