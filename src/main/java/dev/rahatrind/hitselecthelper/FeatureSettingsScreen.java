@@ -19,7 +19,8 @@ final class FeatureSettingsScreen extends Screen {
     private static final Feature[] AUTO_FIGHT_FEATURES = {
             Feature.KIT_DETECTOR, Feature.SWORD_ASSIST, Feature.MACE_ASSIST,
             Feature.CRIT_SELECTOR, Feature.WEB_ASSIST, Feature.FINISHER_ASSIST,
-            Feature.CLUTCH_ASSIST, Feature.WIND_CHARGE_SWAP, Feature.RETREAT_ASSIST
+            Feature.CLUTCH_ASSIST, Feature.WIND_CHARGE_SWAP, Feature.RETREAT_ASSIST,
+            Feature.TACTICAL_ADVISOR
     };
 
     private final Screen parent;
@@ -48,40 +49,39 @@ final class FeatureSettingsScreen extends Screen {
                 config.autoFightMasterEnabled = !config.autoFightMasterEnabled;
                 button.setMessage(autoFightMasterText());
                 HitSelectHelperClient.saveConfig();
-            }).bounds(center - 175, 24, 350, 22)
+            }).bounds(center - 175, 28, 350, 22)
                     .tooltip(Tooltip.create(Component.literal("Master switch for all Auto-Fight & Kits assists.")))
                     .build());
             addRenderableWidget(Button.builder(presetText(), button -> applyPreset(button, false))
-                    .bounds(center - 175, 50, 350, 22)
+                    .bounds(center - 175, 52, 350, 22)
                     .tooltip(Tooltip.create(Component.literal("Cycles MANUAL/AUTO/SMART for enabled features on this page.")))
                     .build());
             addRenderableWidget(Button.builder(kitProfileText(), button -> {
                 config.kitProfile = config.kitProfile.next();
                 button.setMessage(kitProfileText());
                 HitSelectHelperClient.saveConfig();
-            }).bounds(center - 175, 76, 350, 22)
+            }).bounds(center - 175, 76, 258, 22)
                     .tooltip(Tooltip.create(Component.literal("Select a profile or leave CUSTOM to use kit detection.")))
                     .build());
+            addRenderableWidget(Button.builder(Component.literal("Tuning"), button ->
+                            minecraft.setScreen(new AutoFightTuningScreen(this)))
+                    .bounds(center + 90, 76, 85, 22).build());
 
-            int columns = 3;
-            int gap = 8;
-            int cellWidth = Math.min(250, (width - 32 - gap * 2) / columns);
-            int totalWidth = cellWidth * columns + gap * (columns - 1);
+            int columns = 2;
+            int gap = 10;
+            int cellWidth = Math.min(360, (width - 32 - gap) / columns);
+            int totalWidth = cellWidth * columns + gap;
             int left = (width - totalWidth) / 2;
-            int top = 116;
-            int rowHeight = 54;
+            int top = 101;
+            int rowHeight = 22;
             for (int i = 0; i < features.length; i++) {
-                int column = i % columns;
-                int row = i / columns;
+                int column = i / 5;
+                int row = i % 5;
                 int x = left + column * (cellWidth + gap);
                 int y = top + row * rowHeight;
-                addFeatureRow(features[i], x, y, (cellWidth - 5) / 2, (cellWidth - 5) / 2);
+                int buttonWidth = (cellWidth - 5) / 2;
+                addFeatureRow(features[i], x, y, buttonWidth, cellWidth - buttonWidth - 5);
             }
-            addRenderableWidget(Button.builder(Component.literal("Assistance thresholds"), button ->
-                            minecraft.setScreen(new AutoFightTuningScreen(this)))
-                    .bounds(center - 130, top + rowHeight * 3 + 3, 260, 22)
-                    .tooltip(Tooltip.create(Component.literal("Configure finisher and retreat health cues.")))
-                    .build());
             addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
                     .bounds(center - 75, height - 28, 150, 20).build());
             return;
@@ -105,29 +105,35 @@ final class FeatureSettingsScreen extends Screen {
                     .build());
         }
 
-        int firstY = uhc ? 84 : 60;
+        int firstY = uhc ? 80 : 52;
         if (uhc) {
-            int rowHeight = Math.min(28, (height - firstY - 84) / features.length);
-            int toggleWidth = Math.min(205, width - 190);
-            int modeWidth = Math.min(145, width - toggleWidth - 42);
-            int x = (width - toggleWidth - modeWidth - 6) / 2;
+            int gap = 8;
+            int cellWidth = (width - 32 - gap) / 2;
+            int left = (width - (cellWidth * 2 + gap)) / 2;
+            int rowHeight = 26;
             for (int i = 0; i < features.length; i++) {
-                addFeatureRow(features[i], x, firstY + i * rowHeight, toggleWidth, modeWidth);
+                int column = i / 4;
+                int row = i % 4;
+                int x = left + column * (cellWidth + gap);
+                int toggleWidth = (cellWidth - 5) / 2;
+                addFeatureRow(features[i], x, firstY + row * rowHeight, toggleWidth,
+                        cellWidth - toggleWidth - 5);
             }
             addRenderableWidget(Button.builder(Component.literal("UHC tuning"), button ->
                             minecraft.setScreen(new UhcTuningScreen(this)))
                     .bounds(center - 95, height - 52, 190, 20).build());
         } else {
-            int columnWidth = Math.min(302, (width - 28) / 2);
             int gap = 8;
-            int groupX = (width - (columnWidth * 2 + gap)) / 2;
-            int rowHeight = Math.min(29, (height - firstY - 45) / 8);
-            int toggleWidth = columnWidth - 105;
+            int cellWidth = (width - 32 - gap) / 2;
+            int groupX = (width - (cellWidth * 2 + gap)) / 2;
+            int rowHeight = 20;
             for (int i = 0; i < features.length; i++) {
                 int column = i / 8;
                 int row = i % 8;
-                addFeatureRow(features[i], groupX + column * (columnWidth + gap) + 4,
-                        firstY + row * rowHeight, toggleWidth, 98);
+                int x = groupX + column * (cellWidth + gap);
+                int toggleWidth = (cellWidth - 5) / 2;
+                addFeatureRow(features[i], x, firstY + row * rowHeight, toggleWidth,
+                        cellWidth - toggleWidth - 5);
             }
         }
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
@@ -201,6 +207,7 @@ final class FeatureSettingsScreen extends Screen {
             case CLUTCH_ASSIST -> "Suggests water, powder snow, hay, or cobweb by selecting an available hotbar item while falling.";
             case WIND_CHARGE_SWAP -> "Selects a wind charge during a fast fall. Use it manually; ceiling clearance is not inferred.";
             case RETREAT_ASSIST -> "Suggests a golden apple, pearl, or cobweb at low health. It does not use or place items.";
+            case TACTICAL_ADVISOR -> "Local rule-based sound cues for nearby danger and safe attack timing; no cloud or external AI service.";
             default -> feature.label + " on/off.";
         };
     }

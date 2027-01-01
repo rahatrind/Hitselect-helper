@@ -41,6 +41,7 @@ final class HitSelectConfig {
     boolean clutchAssist;
     boolean windChargeSwap;
     boolean retreatAssist;
+    boolean tacticalAdvisor;
     int finisherHealth = 6;
     int retreatHealth = 6;
     ExecutionMode globalExecutionMode = ExecutionMode.MANUAL;
@@ -135,6 +136,7 @@ final class HitSelectConfig {
             case CLUTCH_ASSIST -> clutchAssist;
             case WIND_CHARGE_SWAP -> windChargeSwap;
             case RETREAT_ASSIST -> retreatAssist;
+            case TACTICAL_ADVISOR -> tacticalAdvisor;
         };
     }
 
@@ -173,6 +175,7 @@ final class HitSelectConfig {
             case CLUTCH_ASSIST -> clutchAssist = enabled;
             case WIND_CHARGE_SWAP -> windChargeSwap = enabled;
             case RETREAT_ASSIST -> retreatAssist = enabled;
+            case TACTICAL_ADVISOR -> tacticalAdvisor = enabled;
         }
     }
 
@@ -215,6 +218,7 @@ final class HitSelectConfig {
         copy.clutchAssist = clutchAssist;
         copy.windChargeSwap = windChargeSwap;
         copy.retreatAssist = retreatAssist;
+        copy.tacticalAdvisor = tacticalAdvisor;
         copy.finisherHealth = finisherHealth;
         copy.retreatHealth = retreatHealth;
         copy.globalExecutionMode = globalExecutionMode;

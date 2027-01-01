@@ -70,6 +70,7 @@ final class HitSelectEngine {
     private static boolean previousFinisherCue;
     private static boolean previousSwordReady;
     private static boolean previousAutoCritWindow;
+    private static long nextAdvisorCueAtMs;
     private static long lastKitSignature = Long.MIN_VALUE;
     private static Player lastKitPlayer;
 
@@ -192,7 +193,7 @@ final class HitSelectEngine {
             processHotbarReturn(client, config, nowMs);
         }
         processUhcHelpers(client, config, nowMs, manualUhcAction);
-        processAutoFight(client, config, manualAutoFightAction);
+        processAutoFight(client, config, manualAutoFightAction, nowMs);
     }
 
     static void onPanicDisabled(Minecraft client) {
@@ -214,7 +215,7 @@ final class HitSelectEngine {
                 || config.smartHealing || config.autoExtinguish || config.projectileSwap || config.durabilityCue)
                 || config.autoFightMasterEnabled && (config.kitDetector || config.swordAssist || config.maceAssist
                 || config.critSelector || config.webAssist || config.finisherAssist || config.clutchAssist
-                || config.windChargeSwap || config.retreatAssist);
+                || config.windChargeSwap || config.retreatAssist || config.tacticalAdvisor);
     }
 
     private static boolean mustWait(Player player, HitSelectConfig config, long nowMs, Entity target) {
@@ -437,13 +438,13 @@ final class HitSelectEngine {
         return mode != ExecutionMode.MANUAL && (mode != ExecutionMode.SMART || stable);
     }
 
-    private static void processAutoFight(Minecraft client, HitSelectConfig config, boolean manualAction) {
+    private static void processAutoFight(Minecraft client, HitSelectConfig config, boolean manualAction, long nowMs) {
         if (!config.autoFightMasterEnabled) {
             return;
         }
         boolean hasAutoFightFeature = config.kitDetector || config.swordAssist || config.maceAssist
                 || config.critSelector || config.webAssist || config.finisherAssist || config.clutchAssist
-                || config.windChargeSwap || config.retreatAssist;
+                || config.windChargeSwap || config.retreatAssist || config.tacticalAdvisor;
         if (!hasAutoFightFeature) {
             return;
         }
@@ -474,7 +475,8 @@ final class HitSelectEngine {
 
         if (config.swordAssist && (activeKitProfile == KitProfile.SWORD || activeKitProfile == KitProfile.CUSTOM)) {
             boolean enabled = canRunAuto(config, Feature.SWORD_ASSIST, stable);
-            boolean ready = targetPlayer && player.getAttackStrengthScale(0.0F) >= 1.0F
+            boolean ready = targetPlayer && player.distanceTo(target) <= 3.6F
+                    && player.getAttackStrengthScale(0.0F) >= 1.0F
                     && isSword(player.getMainHandItem());
             if (enabled && ready && !previousSwordReady) {
                 client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.6F));
@@ -494,6 +496,9 @@ final class HitSelectEngine {
                         Items.NETHERITE_AXE, Items.STONE_AXE);
             } else {
                 swapped = selectFirstHotbarItem(player, Items.MACE, null, null, null);
+            }
+            if (targetPlayer && player.distanceTo(target) <= 3.6F && readyForMace(client, player)) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.6F));
             }
         }
 
@@ -542,6 +547,15 @@ final class HitSelectEngine {
             previousFinisherCue = false;
         }
 
+        if (config.tacticalAdvisor && canRunPassiveAuto(config, Feature.TACTICAL_ADVISOR, stable)
+                && targetPlayer && player.distanceTo(target) <= 4.0F
+                && (player.getHealth() <= config.retreatHealth
+                || player.getAttackStrengthScale(0.0F) >= 1.0F && player.hurtTime == 0)
+                && nowMs >= nextAdvisorCueAtMs) {
+            client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.45F));
+            nextAdvisorCueAtMs = nowMs + 1_500L;
+        }
+
         if (manualAction) {
             if (config.maceAssist) {
                 selectFirstHotbarItem(player, Items.MACE, null, null, null);
@@ -564,6 +578,12 @@ final class HitSelectEngine {
             return false;
         }
         return mode != ExecutionMode.SMART || stable;
+    }
+
+    private static boolean readyForMace(Minecraft client, Player player) {
+        return player.fallDistance >= 3.0F
+                && player.getAttackStrengthScale(0.0F) >= 1.0F
+                && player.getMainHandItem().is(Items.MACE);
     }
 
     private static boolean canRunPassiveAuto(HitSelectConfig config, Feature feature, boolean stable) {
