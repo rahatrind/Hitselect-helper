@@ -140,7 +140,7 @@ final class HitSelectEngine {
         }
         if (!config.timingHelper && !config.cooldownSync && !config.hitStop && !config.autoWTap
                 && !config.inputQueuing && !config.cpsRhythm && !config.comboLimiter
-                && config.mode != HitSelectMode.BURST) {
+                && !(config.timingHelper && config.mode == HitSelectMode.BURST)) {
             return InteractionResult.PASS;
         }
         if (config.playersOnly && !(target instanceof Player)) {
@@ -208,7 +208,7 @@ final class HitSelectEngine {
     private static boolean hasCombatFeature(HitSelectConfig config) {
         return config.timingHelper || config.cooldownSync || config.hitStop || config.autoWTap
                 || config.strafeSmoothing || config.smartHotbarReturn || config.inputQueuing
-                || config.cpsRhythm || config.mode == HitSelectMode.BURST
+                || config.cpsRhythm || config.timingHelper && config.mode == HitSelectMode.BURST
                 || config.jumpReset || config.shieldCue || config.shieldHelper || config.comboLimiter
                 || config.pingCompensation || config.critTiming || config.uhcMasterEnabled && config.masterEnabled
                 && (config.autoDrain || config.mlg || config.autoLava || config.trapEscape
@@ -233,7 +233,8 @@ final class HitSelectEngine {
                 && isAutomatic(config, Feature.COOLDOWN_SYNC, target)) {
             return true;
         }
-        if (config.mode == HitSelectMode.BURST && isAutomatic(config, Feature.TIMING_HELPER) && !config.cpsRhythm
+        if (config.timingHelper && config.mode == HitSelectMode.BURST
+                && isAutomatic(config, Feature.TIMING_HELPER) && !config.cpsRhythm
                 && player.getAttackStrengthScale(0.0F) < 1.0F) {
             return true;
         }
@@ -724,7 +725,7 @@ final class HitSelectEngine {
         if (burstTarget == null) {
             return;
         }
-        if (config.mode != HitSelectMode.BURST || !config.masterEnabled
+        if (!config.timingHelper || config.mode != HitSelectMode.BURST || !config.masterEnabled
                 || !isAutomatic(config, Feature.TIMING_HELPER, burstTarget) || nowMs > burstUntilMs
                 || !isStillTargeted(client, burstTarget)) {
             clearBurst();
@@ -759,7 +760,8 @@ final class HitSelectEngine {
         if (config.autoWTap) {
             sprintResetRequested = true;
         }
-        if (config.mode == HitSelectMode.BURST && isAutomatic(config, Feature.TIMING_HELPER, target)
+        if (config.timingHelper && config.mode == HitSelectMode.BURST
+                && isAutomatic(config, Feature.TIMING_HELPER, target)
                 && burstTarget == null) {
             burstTarget = target;
             burstRemaining = 2;
