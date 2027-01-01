@@ -53,16 +53,17 @@ enum Feature {
         this.uhc = uhc;
     }
 
-    enum KitProfile {
-        SWORD,
-        MACE,
-        UHC,
-        POT,
-        SMP,
-        CUSTOM;
+}
 
-        KitProfile next() {
-            return values()[(ordinal() + 1) % values().length];
-        }
+enum KitProfile {
+    SWORD,
+    MACE,
+    UHC,
+    POT,
+    SMP,
+    CUSTOM;
+
+    KitProfile next() {
+        return values()[(ordinal() + 1) % values().length];
     }
 }
