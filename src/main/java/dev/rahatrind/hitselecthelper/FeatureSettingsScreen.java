@@ -20,7 +20,7 @@ final class FeatureSettingsScreen extends Screen {
             Feature.KIT_DETECTOR, Feature.SWORD_ASSIST, Feature.MACE_ASSIST,
             Feature.CRIT_SELECTOR, Feature.WEB_ASSIST, Feature.FINISHER_ASSIST,
             Feature.CLUTCH_ASSIST, Feature.WIND_CHARGE_SWAP, Feature.RETREAT_ASSIST,
-            Feature.TACTICAL_ADVISOR
+            Feature.TACTICAL_ADVISOR, Feature.AIM_CUE
     };
 
     private final Screen parent;
@@ -69,14 +69,15 @@ final class FeatureSettingsScreen extends Screen {
 
             int columns = 2;
             int gap = 10;
-            int cellWidth = Math.min(360, (width - 32 - gap) / columns);
+            int cellWidth = Math.min(400, (width - 32 - gap) / columns);
             int totalWidth = cellWidth * columns + gap;
             int left = (width - totalWidth) / 2;
             int top = 101;
-            int rowHeight = 22;
+            int rowHeight = 24;
+            int rows = (features.length + columns - 1) / columns;
             for (int i = 0; i < features.length; i++) {
-                int column = i / 5;
-                int row = i % 5;
+                int column = i / rows;
+                int row = i % rows;
                 int x = left + column * (cellWidth + gap);
                 int y = top + row * rowHeight;
                 int buttonWidth = (cellWidth - 5) / 2;
@@ -110,7 +111,7 @@ final class FeatureSettingsScreen extends Screen {
             int gap = 8;
             int cellWidth = (width - 32 - gap) / 2;
             int left = (width - (cellWidth * 2 + gap)) / 2;
-            int rowHeight = 26;
+            int rowHeight = 28;
             for (int i = 0; i < features.length; i++) {
                 int column = i / 4;
                 int row = i % 4;
@@ -126,7 +127,7 @@ final class FeatureSettingsScreen extends Screen {
             int gap = 8;
             int cellWidth = (width - 32 - gap) / 2;
             int groupX = (width - (cellWidth * 2 + gap)) / 2;
-            int rowHeight = 20;
+            int rowHeight = 23;
             for (int i = 0; i < features.length; i++) {
                 int column = i / 8;
                 int row = i % 8;
@@ -146,7 +147,7 @@ final class FeatureSettingsScreen extends Screen {
             config.setEnabled(feature, !config.isEnabled(feature));
             button.setMessage(enabledText(feature));
             HitSelectHelperClient.saveConfig();
-        }).bounds(x, y, toggleWidth, 20)
+        }).bounds(x, y, toggleWidth, 22)
                 .tooltip(Tooltip.create(Component.literal(featureTooltip(feature))))
                 .build());
 
@@ -154,7 +155,7 @@ final class FeatureSettingsScreen extends Screen {
             config.setExecutionMode(feature, config.executionMode(feature).next());
             button.setMessage(modeText(feature));
             HitSelectHelperClient.saveConfig();
-        }).bounds(x + toggleWidth + 5, y, modeWidth, 20)
+        }).bounds(x + toggleWidth + 5, y, modeWidth, 22)
                 .tooltip(Tooltip.create(Component.literal("MANUAL: input only. AUTO: act on the basic trigger. SMART: require safer local context.")))
                 .build());
     }
@@ -208,6 +209,7 @@ final class FeatureSettingsScreen extends Screen {
             case WIND_CHARGE_SWAP -> "Selects a wind charge during a fast fall. Use it manually; ceiling clearance is not inferred.";
             case RETREAT_ASSIST -> "Suggests a golden apple, pearl, or cobweb at low health. It does not use or place items.";
             case TACTICAL_ADVISOR -> "Local rule-based sound cues for nearby danger and safe attack timing; no cloud or external AI service.";
+            case AIM_CUE -> "Plays a short sound when your crosshair is on a nearby player. Never moves your view or attacks.";
             default -> feature.label + " on/off.";
         };
     }

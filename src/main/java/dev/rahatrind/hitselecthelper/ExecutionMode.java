@@ -44,7 +44,8 @@ enum Feature {
     CLUTCH_ASSIST("Clutch swap", false),
     WIND_CHARGE_SWAP("Wind swap", false),
     RETREAT_ASSIST("Retreat", false),
-    TACTICAL_ADVISOR("AI advisor", false);
+    TACTICAL_ADVISOR("AI advisor", false),
+    AIM_CUE("Aim cue", false);
 
     final String label;
     final boolean uhc;

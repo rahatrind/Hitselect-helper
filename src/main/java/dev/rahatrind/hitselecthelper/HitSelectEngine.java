@@ -5,6 +5,8 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -21,11 +23,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.concurrent.ThreadLocalRandom;
 
 final class HitSelectEngine {
     private static final long TICK_STALL_NANOS = 80_000_000L;
+    private static final BlockPos.MutableBlockPos GROUND_PROBE = new BlockPos.MutableBlockPos();
 
     private static Entity queuedTarget;
     private static long queuedAtMs;
@@ -70,7 +74,9 @@ final class HitSelectEngine {
     private static boolean previousFinisherCue;
     private static boolean previousSwordReady;
     private static boolean previousAutoCritWindow;
+    private static boolean previousAimCue;
     private static long nextAdvisorCueAtMs;
+    private static long nextExtinguishAtMs;
     private static long lastKitSignature = Long.MIN_VALUE;
     private static Player lastKitPlayer;
 
@@ -139,8 +145,7 @@ final class HitSelectEngine {
             return InteractionResult.PASS;
         }
         if (!config.timingHelper && !config.cooldownSync && !config.hitStop && !config.autoWTap
-                && !config.inputQueuing && !config.cpsRhythm && !config.comboLimiter
-                && !(config.timingHelper && config.mode == HitSelectMode.BURST)) {
+                && !config.inputQueuing && !config.cpsRhythm && !config.comboLimiter) {
             return InteractionResult.PASS;
         }
         if (config.playersOnly && !(target instanceof Player)) {
@@ -149,7 +154,9 @@ final class HitSelectEngine {
 
         long nowMs = System.nanoTime() / 1_000_000L;
         if (mustWait(player, config, nowMs, target)) {
-            if (config.inputQueuing || config.mode == HitSelectMode.PAUSE) {
+            boolean pauseQueue = config.timingHelper && config.mode == HitSelectMode.PAUSE
+                    && isAutomatic(config, Feature.TIMING_HELPER, target);
+            if (config.inputQueuing || pauseQueue) {
                 queueAttack(target, nowMs, config);
             }
             return InteractionResult.FAIL;
@@ -215,7 +222,7 @@ final class HitSelectEngine {
                 || config.smartHealing || config.autoExtinguish || config.projectileSwap || config.durabilityCue)
                 || config.autoFightMasterEnabled && (config.kitDetector || config.swordAssist || config.maceAssist
                 || config.critSelector || config.webAssist || config.finisherAssist || config.clutchAssist
-                || config.windChargeSwap || config.retreatAssist || config.tacticalAdvisor);
+                || config.windChargeSwap || config.retreatAssist || config.tacticalAdvisor || config.aimCue);
     }
 
     private static boolean mustWait(Player player, HitSelectConfig config, long nowMs, Entity target) {
@@ -350,7 +357,8 @@ final class HitSelectEngine {
                 swapped = true;
             }
         }
-        if (!swapped && config.mlg && canRunUhc(config, Feature.MLG, stable)) {
+        if (!swapped && config.mlg && canRunUhc(config, Feature.MLG, stable)
+                && (mlgWaterPlaced || player.fallDistance >= mlgThreshold(config, player))) {
             if (mlgWaterPlaced) {
                 swapped = true;
                 if (nowMs >= mlgReturnDeadlineMs) {
@@ -367,12 +375,13 @@ final class HitSelectEngine {
                         }
                     }
                 }
-            } else if (player.fallDistance >= mlgThreshold(config, player) && !player.isInWater()) {
+            } else if (!player.isInWater()) {
+                BlockHitResult groundHit = blockBelowPlayer(client);
                 int oldSlot = player.getInventory().getSelectedSlot();
-                if (selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null)) {
+                if (groundHit != null && isBlockDirectlyBelowPlayer(client, groundHit)
+                        && selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null)) {
                     swapped = true;
-                    if (client.gameMode != null && client.hitResult instanceof BlockHitResult groundHit
-                            && isBlockDirectlyBelowPlayer(client, groundHit)) {
+                    if (client.gameMode != null) {
                         InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, groundHit);
                         if (result.consumesAction()) {
                             mlgWaterPlaced = true;
@@ -383,11 +392,18 @@ final class HitSelectEngine {
                 }
             }
         } else if (!swapped && config.autoExtinguish && player.isOnFire() && !player.isInLava()
+                && nowMs >= nextExtinguishAtMs
                 && canRunUhc(config, Feature.AUTO_EXTINGUISH, stable)) {
-            swapped = selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
-            if (swapped && client.gameMode != null && client.hitResult instanceof BlockHitResult groundHit
-                    && isBlockDirectlyBelowPlayer(client, groundHit)) {
-                client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, groundHit);
+            if (hasHotbarItem(player, Items.WATER_BUCKET)) {
+                BlockHitResult groundHit = blockBelowPlayer(client);
+                int oldSlot = player.getInventory().getSelectedSlot();
+                swapped = groundHit != null
+                        && selectFirstHotbarItem(player, Items.WATER_BUCKET, null, null, null);
+                if (swapped && client.gameMode != null) {
+                    rememberBucketReturn(player, oldSlot, nowMs);
+                    client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, groundHit);
+                    nextExtinguishAtMs = nowMs + 500L;
+                }
             }
         } else if (!swapped && config.smartHealing && player.getHealth() <= config.healingHealth
                 && canRunUhc(config, Feature.SMART_HEALING, stable)
@@ -441,12 +457,14 @@ final class HitSelectEngine {
 
     private static void processAutoFight(Minecraft client, HitSelectConfig config, boolean manualAction, long nowMs) {
         if (!config.autoFightMasterEnabled) {
+            previousAimCue = false;
             return;
         }
         boolean hasAutoFightFeature = config.kitDetector || config.swordAssist || config.maceAssist
                 || config.critSelector || config.webAssist || config.finisherAssist || config.clutchAssist
-                || config.windChargeSwap || config.retreatAssist || config.tacticalAdvisor;
+                || config.windChargeSwap || config.retreatAssist || config.tacticalAdvisor || config.aimCue;
         if (!hasAutoFightFeature) {
+            previousAimCue = false;
             return;
         }
 
@@ -473,6 +491,16 @@ final class HitSelectEngine {
 
         boolean smartTarget = targetPlayer && player.distanceTo(target) <= 3.6F && stable;
         boolean swapped = false;
+
+        if (config.aimCue && canRunPassiveAuto(config, Feature.AIM_CUE, stable)) {
+            boolean aligned = targetPlayer && player.distanceTo(target) <= 4.0F;
+            if (aligned && !previousAimCue) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, 0.45F));
+            }
+            previousAimCue = aligned;
+        } else {
+            previousAimCue = false;
+        }
 
         if (config.swordAssist && (activeKitProfile == KitProfile.SWORD || activeKitProfile == KitProfile.CUSTOM)) {
             boolean enabled = canRunAuto(config, Feature.SWORD_ASSIST, stable);
@@ -656,6 +684,37 @@ final class HitSelectEngine {
                 && client.level.getBlockState(pos).blocksMotion();
     }
 
+    private static BlockHitResult blockBelowPlayer(Minecraft client) {
+        Player player = client.player;
+        int x = player.getBlockX();
+        int z = player.getBlockZ();
+        int feetY = player.getBlockY();
+        for (int y = feetY - 1; y >= feetY - 5; y--) {
+            GROUND_PROBE.set(x, y, z);
+            if (!client.level.hasChunkAt(GROUND_PROBE)) {
+                return null;
+            }
+            if (client.level.getBlockState(GROUND_PROBE).blocksMotion()) {
+                if (player.getY() - y > 4.5) {
+                    return null;
+                }
+                BlockPos blockPos = GROUND_PROBE.immutable();
+                Vec3 surface = new Vec3(player.getX(), y + 1.0, player.getZ());
+                return new BlockHitResult(surface, Direction.UP, blockPos, false);
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasHotbarItem(Player player, Item item) {
+        for (int slot = 0; slot < 9; slot++) {
+            if (player.getInventory().getItem(slot).is(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean selectFirstHotbarItem(Player player, Item first, Item second, Item third, Item fourth) {
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
@@ -700,6 +759,12 @@ final class HitSelectEngine {
 
     private static void processQueuedAttack(Minecraft client, HitSelectConfig config, long nowMs) {
         if (queuedTarget == null) {
+            return;
+        }
+        boolean timingQueueEnabled = config.timingHelper && config.mode == HitSelectMode.PAUSE
+                && isAutomatic(config, Feature.TIMING_HELPER, queuedTarget);
+        if (!config.inputQueuing && !timingQueueEnabled) {
+            queuedTarget = null;
             return;
         }
         if (nowMs > queuedUntilMs || !isStillTargeted(client, queuedTarget)) {
@@ -815,8 +880,8 @@ final class HitSelectEngine {
     }
 
     private static void processHotbarReturn(Minecraft client, HitSelectConfig config, long nowMs) {
-        if (!config.smartHotbarReturn && !(config.uhcMasterEnabled && config.smartHealing)
-                && !(config.uhcMasterEnabled && config.autoDrain)) {
+        if (!config.smartHotbarReturn && !(config.uhcMasterEnabled
+                && (config.smartHealing || config.autoDrain || config.mlg || config.autoExtinguish))) {
             lastSelectedSlot = -1;
             previousSelectedSlot = -1;
             returnSlot = -1;
@@ -890,6 +955,7 @@ final class HitSelectEngine {
         queuedTarget = null;
         clearBurst();
         counterCuePending = false;
+        previousAimCue = false;
         sprintResetRequested = false;
         pendingBucketReturn = false;
         bucketReturnSlot = -1;

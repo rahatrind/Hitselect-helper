@@ -42,6 +42,7 @@ final class HitSelectConfig {
     boolean windChargeSwap;
     boolean retreatAssist;
     boolean tacticalAdvisor;
+    boolean aimCue;
     int finisherHealth = 6;
     int retreatHealth = 6;
     ExecutionMode globalExecutionMode = ExecutionMode.MANUAL;
@@ -137,6 +138,7 @@ final class HitSelectConfig {
             case WIND_CHARGE_SWAP -> windChargeSwap;
             case RETREAT_ASSIST -> retreatAssist;
             case TACTICAL_ADVISOR -> tacticalAdvisor;
+            case AIM_CUE -> aimCue;
         };
     }
 
@@ -176,6 +178,7 @@ final class HitSelectConfig {
             case WIND_CHARGE_SWAP -> windChargeSwap = enabled;
             case RETREAT_ASSIST -> retreatAssist = enabled;
             case TACTICAL_ADVISOR -> tacticalAdvisor = enabled;
+            case AIM_CUE -> aimCue = enabled;
         }
     }
 
@@ -219,6 +222,7 @@ final class HitSelectConfig {
         copy.windChargeSwap = windChargeSwap;
         copy.retreatAssist = retreatAssist;
         copy.tacticalAdvisor = tacticalAdvisor;
+        copy.aimCue = aimCue;
         copy.finisherHealth = finisherHealth;
         copy.retreatHealth = retreatHealth;
         copy.globalExecutionMode = globalExecutionMode;
