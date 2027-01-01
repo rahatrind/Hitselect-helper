@@ -15,6 +15,7 @@ public final class HitSelectHelperClient implements ClientModInitializer {
     private static KeyMapping settingsKey;
     private static KeyMapping panicKey;
     private static KeyMapping uhcActionKey;
+    private static KeyMapping autoFightActionKey;
 
     @Override
     public void onInitializeClient() {
@@ -34,6 +35,12 @@ public final class HitSelectHelperClient implements ClientModInitializer {
                 "key.hitselect_helper.uhc_action",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_J,
+                KeyMapping.Category.MISC
+        ));
+        autoFightActionKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.hitselect_helper.autofight_action",
+                InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_G,
                 KeyMapping.Category.MISC
         ));
 
@@ -64,9 +71,13 @@ public final class HitSelectHelperClient implements ClientModInitializer {
         }
 
         boolean manualUhcAction = false;
+        boolean manualAutoFightAction = false;
         while (uhcActionKey.consumeClick()) {
             manualUhcAction = true;
         }
-        HitSelectEngine.onEndTick(client, manualUhcAction);
+        while (autoFightActionKey.consumeClick()) {
+            manualAutoFightAction = true;
+        }
+        HitSelectEngine.onEndTick(client, manualUhcAction, manualAutoFightAction);
     }
 }

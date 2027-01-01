@@ -2,6 +2,7 @@
   "key.hitselect_helper.settings": "Open HitSelect Helper Settings",
   "key.hitselect_helper.panic": "HitSelect Helper Panic Toggle",
   "key.hitselect_helper.uhc_action": "HitSelect Helper UHC Manual Action",
+  "key.hitselect_helper.autofight_action": "Auto-Fight & Kits Manual Quick-Swap",
   "screen.hitselect_helper.title": "HitSelect Helper Settings",
   "screen.hitselect_helper.tuning_title": "HitSelect Helper Tuning",
   "screen.hitselect_helper.tuning": "Timing & Performance",

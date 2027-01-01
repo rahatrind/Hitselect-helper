@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -65,6 +66,12 @@ final class HitSelectEngine {
     private static boolean mlgWaterPlaced;
     private static int mlgReturnSlot = -1;
     private static long mlgReturnDeadlineMs;
+    private static KitProfile activeKitProfile = KitProfile.CUSTOM;
+    private static boolean previousFinisherCue;
+    private static boolean previousSwordReady;
+    private static boolean previousAutoCritWindow;
+    private static long lastKitSignature = Long.MIN_VALUE;
+    private static Player lastKitPlayer;
 
     private HitSelectEngine() {
     }
@@ -151,7 +158,7 @@ final class HitSelectEngine {
         return InteractionResult.PASS;
     }
 
-    static void onEndTick(Minecraft client, boolean manualUhcAction) {
+    static void onEndTick(Minecraft client, boolean manualUhcAction, boolean manualAutoFightAction) {
         long nowNanos = System.nanoTime();
         long nowMs = nowNanos / 1_000_000L;
         HitSelectConfig config = HitSelectHelperClient.CONFIG;
@@ -185,6 +192,7 @@ final class HitSelectEngine {
             processHotbarReturn(client, config, nowMs);
         }
         processUhcHelpers(client, config, nowMs, manualUhcAction);
+        processAutoFight(client, config, manualAutoFightAction);
     }
 
     static void onPanicDisabled(Minecraft client) {
@@ -203,7 +211,10 @@ final class HitSelectEngine {
                 || config.jumpReset || config.shieldCue || config.shieldHelper || config.comboLimiter
                 || config.pingCompensation || config.critTiming || config.uhcMasterEnabled && config.masterEnabled
                 && (config.autoDrain || config.mlg || config.autoLava || config.trapEscape
-                || config.smartHealing || config.autoExtinguish || config.projectileSwap || config.durabilityCue);
+                || config.smartHealing || config.autoExtinguish || config.projectileSwap || config.durabilityCue)
+                || config.autoFightMasterEnabled && (config.kitDetector || config.swordAssist || config.maceAssist
+                || config.critSelector || config.webAssist || config.finisherAssist || config.clutchAssist
+                || config.windChargeSwap || config.retreatAssist);
     }
 
     private static boolean mustWait(Player player, HitSelectConfig config, long nowMs, Entity target) {
@@ -424,6 +435,179 @@ final class HitSelectEngine {
     private static boolean canRunUhc(HitSelectConfig config, Feature feature, boolean stable) {
         ExecutionMode mode = config.executionMode(feature);
         return mode != ExecutionMode.MANUAL && (mode != ExecutionMode.SMART || stable);
+    }
+
+    private static void processAutoFight(Minecraft client, HitSelectConfig config, boolean manualAction) {
+        if (!config.autoFightMasterEnabled) {
+            return;
+        }
+        boolean hasAutoFightFeature = config.kitDetector || config.swordAssist || config.maceAssist
+                || config.critSelector || config.webAssist || config.finisherAssist || config.clutchAssist
+                || config.windChargeSwap || config.retreatAssist;
+        if (!hasAutoFightFeature) {
+            return;
+        }
+
+        Player player = client.player;
+        Entity target = client.hitResult instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
+        boolean targetPlayer = target instanceof Player && target.isAlive();
+        boolean stable = !config.autoOptimization || client.getFps() >= config.fpsThreshold;
+
+        if (config.kitDetector) {
+            ExecutionMode mode = config.executionMode(Feature.KIT_DETECTOR);
+            if (mode == ExecutionMode.MANUAL) {
+                activeKitProfile = config.kitProfile;
+            } else if (mode == ExecutionMode.AUTO || mode == ExecutionMode.SMART && stable) {
+                long signature = kitSignature(player);
+                if (lastKitPlayer != player || lastKitSignature != signature) {
+                    lastKitPlayer = player;
+                    lastKitSignature = signature;
+                    activeKitProfile = detectKit(signature);
+                }
+            }
+        } else {
+            activeKitProfile = config.kitProfile;
+        }
+
+        boolean smartTarget = targetPlayer && player.distanceTo(target) <= 3.6F && stable;
+        boolean swapped = false;
+
+        if (config.swordAssist && (activeKitProfile == KitProfile.SWORD || activeKitProfile == KitProfile.CUSTOM)) {
+            boolean enabled = canRunAuto(config, Feature.SWORD_ASSIST, stable);
+            boolean ready = targetPlayer && player.getAttackStrengthScale(0.0F) >= 1.0F
+                    && isSword(player.getMainHandItem());
+            if (enabled && ready && !previousSwordReady) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT, 0.6F));
+            }
+            previousSwordReady = enabled && ready;
+        } else {
+            previousSwordReady = false;
+        }
+
+        if (!swapped && config.maceAssist && (activeKitProfile == KitProfile.MACE
+                || activeKitProfile == KitProfile.CUSTOM)
+                && player.fallDistance >= config.mlgFallDistance
+                && canRunAuto(config, Feature.MACE_ASSIST, stable)
+                && (config.executionMode(Feature.MACE_ASSIST) != ExecutionMode.SMART || targetPlayer)) {
+            if (targetPlayer && target instanceof LivingEntity living && living.isBlocking()) {
+                swapped = selectFirstHotbarItem(player, Items.IRON_AXE, Items.DIAMOND_AXE,
+                        Items.NETHERITE_AXE, Items.STONE_AXE);
+            } else {
+                swapped = selectFirstHotbarItem(player, Items.MACE, null, null, null);
+            }
+        }
+
+        if (!swapped && config.webAssist && targetPlayer && player.distanceTo(target) <= 4.0F
+                && canRunAuto(config, Feature.WEB_ASSIST, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.COBWEB, null, null, null);
+        }
+
+        boolean falling = !player.onGround() && player.getDeltaMovement().y < 0.0;
+        if (!swapped && config.clutchAssist && player.fallDistance >= config.mlgFallDistance
+                && canRunAuto(config, Feature.CLUTCH_ASSIST, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.WATER_BUCKET, Items.POWDER_SNOW_BUCKET,
+                    Items.HAY_BLOCK, Items.COBWEB);
+        }
+
+        if (!swapped && config.windChargeSwap && falling && player.getDeltaMovement().y < -0.5
+                && canRunAuto(config, Feature.WIND_CHARGE_SWAP, stable)) {
+            swapped = selectFirstHotbarItem(player, Items.WIND_CHARGE, null, null, null);
+        }
+
+        if (!swapped && config.retreatAssist && player.getHealth() <= config.retreatHealth
+                && canRunAuto(config, Feature.RETREAT_ASSIST, stable)
+                && (config.executionMode(Feature.RETREAT_ASSIST) != ExecutionMode.SMART || smartTarget)) {
+            swapped = selectFirstHotbarItem(player, Items.GOLDEN_APPLE, Items.ENDER_PEARL, Items.COBWEB, null);
+        }
+
+        if (config.critSelector && canRunPassiveAuto(config, Feature.CRIT_SELECTOR, stable)) {
+            boolean critWindow = falling && player.getAttackStrengthScale(0.0F) >= 1.0F;
+            if (critWindow && !previousAutoCritWindow) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, 0.65F));
+            }
+            previousAutoCritWindow = critWindow;
+        } else {
+            previousAutoCritWindow = false;
+        }
+
+        if (config.finisherAssist && targetPlayer && target instanceof LivingEntity living
+                && player.distanceTo(target) <= 4.0F
+                && canRunPassiveAuto(config, Feature.FINISHER_ASSIST, stable)) {
+            boolean lowHealth = living.getHealth() <= config.finisherHealth;
+            if (lowHealth && !previousFinisherCue) {
+                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS, 0.7F));
+            }
+            previousFinisherCue = lowHealth;
+        } else {
+            previousFinisherCue = false;
+        }
+
+        if (manualAction) {
+            if (config.maceAssist) {
+                selectFirstHotbarItem(player, Items.MACE, null, null, null);
+            } else if (config.webAssist) {
+                selectFirstHotbarItem(player, Items.COBWEB, null, null, null);
+            } else if (config.clutchAssist) {
+                selectFirstHotbarItem(player, Items.WATER_BUCKET, Items.POWDER_SNOW_BUCKET,
+                        Items.HAY_BLOCK, Items.COBWEB);
+            } else if (config.windChargeSwap) {
+                selectFirstHotbarItem(player, Items.WIND_CHARGE, null, null, null);
+            } else if (config.retreatAssist) {
+                selectFirstHotbarItem(player, Items.GOLDEN_APPLE, Items.ENDER_PEARL, Items.COBWEB, null);
+            }
+        }
+    }
+
+    private static boolean canRunAuto(HitSelectConfig config, Feature feature, boolean stable) {
+        ExecutionMode mode = config.executionMode(feature);
+        if (!config.isEnabled(feature) || mode == ExecutionMode.MANUAL) {
+            return false;
+        }
+        return mode != ExecutionMode.SMART || stable;
+    }
+
+    private static boolean canRunPassiveAuto(HitSelectConfig config, Feature feature, boolean stable) {
+        ExecutionMode mode = config.executionMode(feature);
+        return config.isEnabled(feature) && (mode == ExecutionMode.MANUAL || mode == ExecutionMode.AUTO
+                || mode == ExecutionMode.SMART && stable);
+    }
+
+    private static boolean isSword(ItemStack stack) {
+        return stack.is(Items.WOODEN_SWORD) || stack.is(Items.STONE_SWORD) || stack.is(Items.IRON_SWORD)
+                || stack.is(Items.GOLDEN_SWORD) || stack.is(Items.DIAMOND_SWORD)
+                || stack.is(Items.NETHERITE_SWORD);
+    }
+
+    private static long kitSignature(Player player) {
+        long flags = 0L;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack.is(Items.MACE)) flags |= 1L;
+            if (isSword(stack)) flags |= 1L << 1;
+            if (stack.is(Items.POTION) || stack.is(Items.SPLASH_POTION) || stack.is(Items.LINGERING_POTION)) {
+                flags |= 1L << 2;
+            }
+            if (stack.is(Items.GOLDEN_APPLE) || stack.is(Items.WATER_BUCKET)
+                    || stack.is(Items.COBWEB) || stack.is(Items.FISHING_ROD)) flags |= 1L << 3;
+            if (stack.is(Items.CROSSBOW) || stack.is(Items.TRIDENT) || stack.is(Items.ELYTRA)) flags |= 1L << 4;
+        }
+        return flags;
+    }
+
+    private static KitProfile detectKit(long flags) {
+        if ((flags & 1L) != 0L) {
+            return KitProfile.MACE;
+        }
+        if ((flags & (1L << 2)) != 0L) {
+            return KitProfile.POT;
+        }
+        if ((flags & (1L << 3)) != 0L) {
+            return KitProfile.UHC;
+        }
+        if ((flags & (1L << 4)) != 0L) {
+            return KitProfile.SMP;
+        }
+        return (flags & (1L << 1)) != 0L ? KitProfile.SWORD : KitProfile.CUSTOM;
     }
 
     private static float mlgThreshold(HitSelectConfig config, Player player) {

@@ -16,22 +16,76 @@ final class FeatureSettingsScreen extends Screen {
             Feature.AUTO_DRAIN, Feature.MLG, Feature.AUTO_LAVA, Feature.TRAP_ESCAPE,
             Feature.SMART_HEALING, Feature.AUTO_EXTINGUISH, Feature.PROJECTILE_SWAP, Feature.DURABILITY_CUE
     };
+    private static final Feature[] AUTO_FIGHT_FEATURES = {
+            Feature.KIT_DETECTOR, Feature.SWORD_ASSIST, Feature.MACE_ASSIST,
+            Feature.CRIT_SELECTOR, Feature.WEB_ASSIST, Feature.FINISHER_ASSIST,
+            Feature.CLUTCH_ASSIST, Feature.WIND_CHARGE_SWAP, Feature.RETREAT_ASSIST
+    };
 
     private final Screen parent;
     private final boolean uhc;
+    private final boolean autoFight;
     private final Feature[] features;
 
     FeatureSettingsScreen(Screen parent, boolean uhc) {
-        super(Component.literal(uhc ? "UHC Settings" : "PvP Core Settings"));
+        this(parent, uhc, false);
+    }
+
+    FeatureSettingsScreen(Screen parent, boolean uhc, boolean autoFight) {
+        super(Component.literal(autoFight ? "Auto-Fight & Kits" : uhc ? "UHC Settings" : "PvP Core Settings"));
         this.parent = parent;
         this.uhc = uhc;
-        this.features = uhc ? UHC_FEATURES : CORE_FEATURES;
+        this.autoFight = autoFight;
+        this.features = autoFight ? AUTO_FIGHT_FEATURES : uhc ? UHC_FEATURES : CORE_FEATURES;
     }
 
     @Override
     protected void init() {
         int center = width / 2;
         HitSelectConfig config = HitSelectHelperClient.CONFIG;
+        if (autoFight) {
+            addRenderableWidget(Button.builder(autoFightMasterText(), button -> {
+                config.autoFightMasterEnabled = !config.autoFightMasterEnabled;
+                button.setMessage(autoFightMasterText());
+                HitSelectHelperClient.saveConfig();
+            }).bounds(center - 175, 24, 350, 22)
+                    .tooltip(Tooltip.create(Component.literal("Master switch for all Auto-Fight & Kits assists.")))
+                    .build());
+            addRenderableWidget(Button.builder(presetText(), button -> applyPreset(button, false))
+                    .bounds(center - 175, 50, 350, 22)
+                    .tooltip(Tooltip.create(Component.literal("Cycles MANUAL/AUTO/SMART for enabled features on this page.")))
+                    .build());
+            addRenderableWidget(Button.builder(kitProfileText(), button -> {
+                config.kitProfile = config.kitProfile.next();
+                button.setMessage(kitProfileText());
+                HitSelectHelperClient.saveConfig();
+            }).bounds(center - 175, 76, 350, 22)
+                    .tooltip(Tooltip.create(Component.literal("Select a profile or leave CUSTOM to use kit detection.")))
+                    .build());
+
+            int columns = 3;
+            int gap = 8;
+            int cellWidth = Math.min(250, (width - 32 - gap * 2) / columns);
+            int totalWidth = cellWidth * columns + gap * (columns - 1);
+            int left = (width - totalWidth) / 2;
+            int top = 116;
+            int rowHeight = 54;
+            for (int i = 0; i < features.length; i++) {
+                int column = i % columns;
+                int row = i / columns;
+                int x = left + column * (cellWidth + gap);
+                int y = top + row * rowHeight;
+                addFeatureRow(features[i], x, y, (cellWidth - 5) / 2, (cellWidth - 5) / 2);
+            }
+            addRenderableWidget(Button.builder(Component.literal("Assistance thresholds"), button ->
+                            minecraft.setScreen(new AutoFightTuningScreen(this)))
+                    .bounds(center - 130, top + rowHeight * 3 + 3, 260, 22)
+                    .tooltip(Tooltip.create(Component.literal("Configure finisher and retreat health cues.")))
+                    .build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
+                    .bounds(center - 75, height - 28, 150, 20).build());
+            return;
+        }
         if (uhc) {
             addRenderableWidget(Button.builder(uhcMasterText(), button -> {
                 config.uhcMasterEnabled = !config.uhcMasterEnabled;
@@ -87,7 +141,7 @@ final class FeatureSettingsScreen extends Screen {
             button.setMessage(enabledText(feature));
             HitSelectHelperClient.saveConfig();
         }).bounds(x, y, toggleWidth, 20)
-                .tooltip(Tooltip.create(Component.literal(feature.label + " on/off.")))
+                .tooltip(Tooltip.create(Component.literal(featureTooltip(feature))))
                 .build());
 
         addRenderableWidget(Button.builder(modeText(feature), button -> {
@@ -125,6 +179,30 @@ final class FeatureSettingsScreen extends Screen {
 
     private static Component uhcMasterText() {
         return Component.literal("UHC master: " + (HitSelectHelperClient.CONFIG.uhcMasterEnabled ? "ON" : "OFF"));
+    }
+
+    private static Component autoFightMasterText() {
+        return Component.literal("Auto-Fight master: "
+                + (HitSelectHelperClient.CONFIG.autoFightMasterEnabled ? "ON" : "OFF"));
+    }
+
+    private static Component kitProfileText() {
+        return Component.literal("Kit profile: " + HitSelectHelperClient.CONFIG.kitProfile.name());
+    }
+
+    private static String featureTooltip(Feature feature) {
+        return switch (feature) {
+            case KIT_DETECTOR -> "MANUAL uses your selected profile; AUTO detects hotbar kit changes; SMART adapts when the kit changes and local FPS is stable.";
+            case SWORD_ASSIST -> "Audio-only cue when a player is targeted, a sword is held, and attack cooldown is ready. Never attacks.";
+            case MACE_ASSIST -> "Selects a mace (or axe against an actively blocking target) during a fall. Never attacks.";
+            case CRIT_SELECTOR -> "Audio cue for a falling critical-hit window; it does not change jump or attack input.";
+            case WEB_ASSIST -> "Selects a hotbar cobweb when a nearby player is targeted. You place it manually.";
+            case FINISHER_ASSIST -> "Sound-only alert when the targeted living entity is below the HP threshold.";
+            case CLUTCH_ASSIST -> "Suggests water, powder snow, hay, or cobweb by selecting an available hotbar item while falling.";
+            case WIND_CHARGE_SWAP -> "Selects a wind charge during a fast fall. Use it manually; ceiling clearance is not inferred.";
+            case RETREAT_ASSIST -> "Suggests a golden apple, pearl, or cobweb at low health. It does not use or place items.";
+            default -> feature.label + " on/off.";
+        };
     }
 
     @Override

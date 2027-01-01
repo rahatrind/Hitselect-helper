@@ -34,7 +34,16 @@ enum Feature {
     SMART_HEALING("Smart healing swap", true),
     AUTO_EXTINGUISH("Auto-extinguish", true),
     PROJECTILE_SWAP("Rod / projectile swap", true),
-    DURABILITY_CUE("Durability cue", true);
+    DURABILITY_CUE("Durability cue", true),
+    KIT_DETECTOR("Kit detector", false),
+    SWORD_ASSIST("Sword reach / cooldown cue", false),
+    MACE_ASSIST("Mace fall timing helper", false),
+    CRIT_SELECTOR("Crit / sprint timing cue", false),
+    WEB_ASSIST("Cobweb quick-swap", false),
+    FINISHER_ASSIST("Finisher timing cue", false),
+    CLUTCH_ASSIST("Clutch quick-swap", false),
+    WIND_CHARGE_SWAP("Wind charge quick-swap", false),
+    RETREAT_ASSIST("Low-health retreat swap", false);
 
     final String label;
     final boolean uhc;
@@ -42,5 +51,18 @@ enum Feature {
     Feature(String label, boolean uhc) {
         this.label = label;
         this.uhc = uhc;
+    }
+
+    enum KitProfile {
+        SWORD,
+        MACE,
+        UHC,
+        POT,
+        SMP,
+        CUSTOM;
+
+        KitProfile next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
     }
 }

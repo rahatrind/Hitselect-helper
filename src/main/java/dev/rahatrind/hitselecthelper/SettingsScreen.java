@@ -26,7 +26,7 @@ final class SettingsScreen extends Screen {
             }
             button.setMessage(presetText());
             HitSelectHelperClient.saveConfig();
-        }).bounds(center - 130, 38, 260, 20)
+        }).bounds(center - 170, 38, 340, 22)
                 .tooltip(Tooltip.create(Component.literal("Cycles the global preset and applies it to enabled features.")))
                 .build());
 
@@ -37,19 +37,23 @@ final class SettingsScreen extends Screen {
             if (!HitSelectHelperClient.CONFIG.masterEnabled) {
                 HitSelectEngine.onPanicDisabled(minecraft);
             }
-        }).bounds(center - 125, 64, 250, 20)
+        }).bounds(center - 160, 66, 320, 22)
                 .tooltip(Tooltip.create(Component.literal("Master panic switch. H toggles all features.")))
                 .build());
 
         addRenderableWidget(Button.builder(Component.literal("PvP Core settings"), button ->
                 minecraft.setScreen(new FeatureSettingsScreen(this, false)))
-                .bounds(center - 110, 104, 220, 22).build());
+                .bounds(center - 145, 108, 290, 25).build());
         addRenderableWidget(Button.builder(Component.literal("UHC settings"), button ->
                 minecraft.setScreen(new FeatureSettingsScreen(this, true)))
-                .bounds(center - 110, 132, 220, 22).build());
+                .bounds(center - 145, 140, 290, 25).build());
+        addRenderableWidget(Button.builder(Component.literal("Auto-Fight & Kits"), button ->
+                minecraft.setScreen(new FeatureSettingsScreen(this, false, true)))
+                .bounds(center - 145, 172, 290, 25).tooltip(Tooltip.create(
+                        Component.literal("Kit detection, timing cues, and contextual quick-slot assists."))).build());
         addRenderableWidget(Button.builder(Component.translatable("screen.hitselect_helper.tuning"), button ->
                 minecraft.setScreen(new TimingSettingsScreen(this)))
-                .bounds(center - 110, 160, 220, 22).build());
+                .bounds(center - 145, 204, 290, 25).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
                 .bounds(center - 75, height - 30, 150, 20).build());
     }

@@ -31,8 +31,21 @@ final class HitSelectConfig {
     boolean autoExtinguish;
     boolean projectileSwap;
     boolean durabilityCue;
+    boolean autoFightMasterEnabled = true;
+    boolean kitDetector;
+    boolean swordAssist;
+    boolean maceAssist;
+    boolean critSelector;
+    boolean webAssist;
+    boolean finisherAssist;
+    boolean clutchAssist;
+    boolean windChargeSwap;
+    boolean retreatAssist;
+    int finisherHealth = 6;
+    int retreatHealth = 6;
     ExecutionMode globalExecutionMode = ExecutionMode.MANUAL;
     Map<String, ExecutionMode> executionModes = new HashMap<>();
+    KitProfile kitProfile = KitProfile.CUSTOM;
     int minDelayMs = 20;
     int maxDelayMs = 60;
     int sprintResetMs = 70;
@@ -57,11 +70,16 @@ final class HitSelectConfig {
         healingHealth = clamp(healingHealth, 1, 20);
         lavaDelayMs = clamp(lavaDelayMs, 0, 1_000);
         durabilityPercent = clamp(durabilityPercent, 5, 50);
+        finisherHealth = clamp(finisherHealth, 1, 20);
+        retreatHealth = clamp(retreatHealth, 1, 20);
         if (mode == null) {
             mode = HitSelectMode.MANUAL_HELPER;
         }
         if (globalExecutionMode == null) {
             globalExecutionMode = ExecutionMode.MANUAL;
+        }
+        if (kitProfile == null) {
+            kitProfile = KitProfile.CUSTOM;
         }
         if (executionModes == null) {
             executionModes = new HashMap<>();
@@ -108,6 +126,15 @@ final class HitSelectConfig {
             case AUTO_EXTINGUISH -> autoExtinguish;
             case PROJECTILE_SWAP -> projectileSwap;
             case DURABILITY_CUE -> durabilityCue;
+            case KIT_DETECTOR -> kitDetector;
+            case SWORD_ASSIST -> swordAssist;
+            case MACE_ASSIST -> maceAssist;
+            case CRIT_SELECTOR -> critSelector;
+            case WEB_ASSIST -> webAssist;
+            case FINISHER_ASSIST -> finisherAssist;
+            case CLUTCH_ASSIST -> clutchAssist;
+            case WIND_CHARGE_SWAP -> windChargeSwap;
+            case RETREAT_ASSIST -> retreatAssist;
         };
     }
 
@@ -137,6 +164,15 @@ final class HitSelectConfig {
             case AUTO_EXTINGUISH -> autoExtinguish = enabled;
             case PROJECTILE_SWAP -> projectileSwap = enabled;
             case DURABILITY_CUE -> durabilityCue = enabled;
+            case KIT_DETECTOR -> kitDetector = enabled;
+            case SWORD_ASSIST -> swordAssist = enabled;
+            case MACE_ASSIST -> maceAssist = enabled;
+            case CRIT_SELECTOR -> critSelector = enabled;
+            case WEB_ASSIST -> webAssist = enabled;
+            case FINISHER_ASSIST -> finisherAssist = enabled;
+            case CLUTCH_ASSIST -> clutchAssist = enabled;
+            case WIND_CHARGE_SWAP -> windChargeSwap = enabled;
+            case RETREAT_ASSIST -> retreatAssist = enabled;
         }
     }
 
@@ -169,8 +205,21 @@ final class HitSelectConfig {
         copy.autoExtinguish = autoExtinguish;
         copy.projectileSwap = projectileSwap;
         copy.durabilityCue = durabilityCue;
+        copy.autoFightMasterEnabled = autoFightMasterEnabled;
+        copy.kitDetector = kitDetector;
+        copy.swordAssist = swordAssist;
+        copy.maceAssist = maceAssist;
+        copy.critSelector = critSelector;
+        copy.webAssist = webAssist;
+        copy.finisherAssist = finisherAssist;
+        copy.clutchAssist = clutchAssist;
+        copy.windChargeSwap = windChargeSwap;
+        copy.retreatAssist = retreatAssist;
+        copy.finisherHealth = finisherHealth;
+        copy.retreatHealth = retreatHealth;
         copy.globalExecutionMode = globalExecutionMode;
         copy.executionModes = new HashMap<>(executionModes);
+        copy.kitProfile = kitProfile;
         copy.minDelayMs = minDelayMs;
         copy.maxDelayMs = maxDelayMs;
         copy.sprintResetMs = sprintResetMs;
