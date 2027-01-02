@@ -1,6 +1,7 @@
 package dev.rahatrind.hitselecthelper;
 
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -38,10 +39,10 @@ final class PvpHelperScreens {
         int x = screen.width / 2 + 91;
         int y = screen.height / 2 - 70;
         if (PvpHelper.CONFIG.enabled(HelperFeature.INVENTORY_SORT)) {
-            screen.addDrawableChild(button("Sort", x, y, 48,
+            Screens.getWidgets(screen).add(button("Sort", x, y, 48,
                     () -> sort(client, 9, 36)));
         }
-        screen.addDrawableChild(button("⚙", x, y + 22, 24,
+        Screens.getWidgets(screen).add(button("⚙", x, y + 22, 24,
                 () -> client.setScreen(new SettingsScreen(screen))));
     }
 
@@ -60,22 +61,22 @@ final class PvpHelperScreens {
             return;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.CONTAINER_SORT)) {
-            screen.addDrawableChild(button("Sort", x, y, 50,
+            Screens.getWidgets(screen).add(button("Sort", x, y, 50,
                     () -> sort(client, 0, containerSlots)));
             y += 20;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.STACK_ITEMS)) {
-            screen.addDrawableChild(button("Stack", x, y, 50,
+            Screens.getWidgets(screen).add(button("Stack", x, y, 50,
                     () -> quickMoveMatchingIntoContainer(client, containerSlots)));
             y += 20;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.TAKE_ITEMS)) {
-            screen.addDrawableChild(button("Take", x, y, 50,
+            Screens.getWidgets(screen).add(button("Take", x, y, 50,
                     () -> quickMoveRange(client, 0, containerSlots, false)));
             y += 20;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.DUMP_ITEMS)) {
-            screen.addDrawableChild(button("Dump", x, y, 50,
+            Screens.getWidgets(screen).add(button("Dump", x, y, 50,
                     () -> quickMoveRange(client, containerSlots, handler.slots.size(), true)));
         }
     }
