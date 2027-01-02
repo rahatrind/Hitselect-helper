@@ -126,7 +126,7 @@ final class PvpHelperMonitor {
         boolean ready = client.player.getAttackCooldownProgress(0.0F) >= 1.0F;
         if (enabled && ready && !previousCooldownReady) {
             client.getSoundManager().play(
-                    PositionedSoundInstance.master(SoundEvents.BLOCK_NOTE_BLOCK_HAT, 1.0F, 0.45F));
+                    PositionedSoundInstance.ui(SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), 1.0F, 0.45F));
         }
         previousCooldownReady = ready;
     }
