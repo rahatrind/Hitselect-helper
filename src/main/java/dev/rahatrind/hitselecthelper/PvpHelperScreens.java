@@ -39,10 +39,10 @@ final class PvpHelperScreens {
         int x = screen.width / 2 + 91;
         int y = screen.height / 2 - 70;
         if (PvpHelper.CONFIG.enabled(HelperFeature.INVENTORY_SORT)) {
-            Screens.getWidgets(screen).add(button("Sort", x, y, 48,
+            Screens.getButtons(screen).add(button("Sort", x, y, 48,
                     () -> sort(client, 9, 36)));
         }
-        Screens.getWidgets(screen).add(button("⚙", x, y + 22, 24,
+        Screens.getButtons(screen).add(button("⚙", x, y + 22, 24,
                 () -> client.setScreen(new SettingsScreen(screen))));
     }
 
@@ -61,22 +61,22 @@ final class PvpHelperScreens {
             return;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.CONTAINER_SORT)) {
-            Screens.getWidgets(screen).add(button("Sort", x, y, 50,
+            Screens.getButtons(screen).add(button("Sort", x, y, 50,
                     () -> sort(client, 0, containerSlots)));
             y += 20;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.STACK_ITEMS)) {
-            Screens.getWidgets(screen).add(button("Stack", x, y, 50,
+            Screens.getButtons(screen).add(button("Stack", x, y, 50,
                     () -> quickMoveMatchingIntoContainer(client, containerSlots)));
             y += 20;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.TAKE_ITEMS)) {
-            Screens.getWidgets(screen).add(button("Take", x, y, 50,
+            Screens.getButtons(screen).add(button("Take", x, y, 50,
                     () -> quickMoveRange(client, 0, containerSlots, false)));
             y += 20;
         }
         if (PvpHelper.CONFIG.enabled(HelperFeature.DUMP_ITEMS)) {
-            Screens.getWidgets(screen).add(button("Dump", x, y, 50,
+            Screens.getButtons(screen).add(button("Dump", x, y, 50,
                     () -> quickMoveRange(client, containerSlots, handler.slots.size(), true)));
         }
     }
