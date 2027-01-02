@@ -1,21 +1,20 @@
-# HitSelect Helper
+# PvP Helper
 
-Lightweight client-side Fabric mod for Minecraft Java 1.21.11. It has no in-game HUD, ESP, particles, shaders, or combat visuals. Settings use a vanilla screen, available from Mod Menu (optional) or the configurable **Right Shift** key.
+PvP Helper is a client-only Fabric mod for Minecraft Java 1.21.11. It registers **no keybindings** and sends no gameplay actions unless you explicitly click one of its buttons while an inventory or supported container is open. It does not automate attacks, use items, change hotbar selection, alter the camera, draw HUD overlays, or require a server-side mod.
 
-## Controls and behavior
+## Access and controls
 
-- **H** toggles the master panic switch; both keys can be rebound under **Options → Controls**.
-- The settings screen has per-feature toggles, a hitselect mode selector, and delay/CPS/performance sliders. Changes are written asynchronously to `config/hitselect_helper.json`.
-- PvP Core and UHC pages provide `MANUAL`, `AUTO`, and `SMART` modes, plus global presets. UHC has a separate master switch and tuning page. **J** (rebindable in Controls) triggers a manual UHC quick-swap action.
-- **Auto-Fight & Kits** adds a kit profile selector/detector and manual quick-slot assists, estimated-reach/cooldown/crit/finisher audio cues, clutch and retreat item suggestions, an offline rule-based tactical cue, and an aim-alignment sound cue when the crosshair is already on a nearby player. **G** (rebindable in Controls) invokes the manual quick-swap action. The aim cue never moves the view or attacks. These features do not automate attacks or guarantee item placement; they do not implement server-side behavior. “AI advisor” is local rules, not a machine-learning model or cloud service.
-- `MANUAL_HELPER` never generates attacks; when enabled, hit recovery plus a full attack cooldown can produce a short audio cue.
-- `PAUSE` can defer a manually initiated attack until the selected timing/cooldown conditions are met. `BURST` can issue up to two follow-up attacks after a manual attack. Disable these modes or follow your server's rules if automated inputs are not allowed.
-- UHC helpers include source-fluid scooping, hotbar selection for MLG, fire, healing, lava, and cobweb tools, plus durability sound warnings. Auto-selection does not automatically place every selected item; water/lava placement and projectile use may still require your own click. Server plugins can deny or alter interactions.
-- `SMART` currently uses local FPS and limited target/health context. Ping compensation can adjust queued timing from client-reported player-list latency, but a client mod cannot read authoritative server TPS or guarantee hit registration.
+- Open settings from **Mods → PvP Helper → Settings** (Mod Menu is optional), or click the small **⚙** button in the player inventory.
+- Inventory and supported chest/barrel/shulker screens can show compact **Sort**, **Stack**, **Take**, and **Dump** buttons. Each action only runs after a direct button click and uses ordinary container slot interactions. Sorting touches only the main inventory or container slots; it does not sort the hotbar or armor.
+- Enable **Protect selected hotbar slots** and click the protected-slot selector in settings to cycle through hotbar positions. **Dump** skips protected positions.
+- Settings are saved asynchronously to `config/pvp_helper.json`.
 
-The mod does not bypass server protections. Use only on servers where these input helpers are permitted.
-Queued attacks are canceled if both Input Queuing and the active PAUSE timing helper are disabled, preventing stale queued actions after a feature is turned off.
+## Feedback and recommendations
+
+The optional offline advisor can report sustained low FPS, summarize observed manual attack attempts after a quiet period, and offer a post-fight equipment/health tip. It runs locally without an external AI service. The kit tuner only labels the current hotbar profile; it never changes slots. Performance-mod detection is informational and writes detections to the log.
+
+No HUD, crosshair tint, particles, or other in-game combat visuals are added. Attack summaries count client-side attack callback attempts, not server-confirmed hits. Server plugins and permissions can affect container interactions; test sorting/deposit behavior with valuable items protected.
 
 ## Build
 
-Use Java 21 and run `./gradlew build` (Windows: `gradlew.bat build`). The remapped mod JAR is created under `build/libs/`. GitHub Actions builds the project and uploads the JAR as a workflow artifact.
+Requires Java 21. Run `./gradlew build`; the remapped JAR is written to `build/libs/pvp-helper-<version>.jar`. GitHub Actions builds on Java 21 and uploads the JAR artifact.

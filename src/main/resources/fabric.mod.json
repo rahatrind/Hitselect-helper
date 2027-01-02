@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "id": "hitselect_helper",
+  "id": "pvp_helper",
   "version": "${version}",
-  "name": "HitSelect Helper",
-  "description": "A client-side hit timing and input helper with no in-game HUD.",
+  "name": "PvP Helper",
+  "description": "Client-side PvP feedback and button-driven inventory tools.",
   "authors": ["rahatrind"],
   "environment": "client",
   "entrypoints": {
     "client": [
-      "dev.rahatrind.hitselecthelper.HitSelectHelperClient"
+      "dev.rahatrind.hitselecthelper.PvpHelper"
     ],
     "modmenu": [
       "dev.rahatrind.hitselecthelper.ModMenuIntegration"

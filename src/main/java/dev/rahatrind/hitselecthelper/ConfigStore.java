@@ -19,12 +19,12 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 
 final class ConfigStore {
-    private static final Logger LOGGER = LoggerFactory.getLogger("HitSelect Helper");
+    private static final Logger LOGGER = LoggerFactory.getLogger("PvP Helper");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance()
             .getConfigDir()
-            .resolve("hitselect_helper.json");
-    private static final Path TEMP_PATH = CONFIG_PATH.resolveSibling("hitselect_helper.json.tmp");
+            .resolve("pvp_helper.json");
+    private static final Path TEMP_PATH = CONFIG_PATH.resolveSibling("pvp_helper.json.tmp");
     private static final Object SAVE_LOCK = new Object();
     private static final ScheduledExecutorService SAVE_EXECUTOR = createExecutor();
     private static ScheduledFuture<?> pendingSave;
@@ -32,26 +32,28 @@ final class ConfigStore {
     private ConfigStore() {
     }
 
-    static HitSelectConfig load() {
+    static PvpHelperConfig load() {
         if (!Files.exists(CONFIG_PATH)) {
-            return new HitSelectConfig();
+            return new PvpHelperConfig();
         }
 
         try {
-            HitSelectConfig config = GSON.fromJson(Files.readString(CONFIG_PATH), HitSelectConfig.class);
+            PvpHelperConfig config = GSON.fromJson(Files.readString(CONFIG_PATH), PvpHelperConfig.class);
             if (config == null) {
-                return new HitSelectConfig();
+                return new PvpHelperConfig();
             }
             config.normalize();
             return config;
         } catch (IOException | JsonParseException exception) {
-            LOGGER.error("Could not read hitselect_helper.json; using default settings.", exception);
-            return new HitSelectConfig();
+            LOGGER.error("Could not read pvp_helper.json; using default settings.", exception);
+            PvpHelperConfig defaults = new PvpHelperConfig();
+            saveAsync(defaults);
+            return defaults;
         }
     }
 
-    static void saveAsync(HitSelectConfig config) {
-        HitSelectConfig snapshot = config.copy();
+    static void saveAsync(PvpHelperConfig config) {
+        PvpHelperConfig snapshot = config.copy();
         synchronized (SAVE_LOCK) {
             if (pendingSave != null) {
                 pendingSave.cancel(false);
@@ -60,7 +62,7 @@ final class ConfigStore {
         }
     }
 
-    private static void write(HitSelectConfig config) {
+    private static void write(PvpHelperConfig config) {
         try {
             Files.createDirectories(CONFIG_PATH.getParent());
             Files.writeString(TEMP_PATH, GSON.toJson(config));
@@ -70,7 +72,7 @@ final class ConfigStore {
                 Files.move(TEMP_PATH, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException exception) {
-            LOGGER.error("Could not save hitselect_helper.json.", exception);
+            LOGGER.error("Could not save pvp_helper.json.", exception);
         }
     }
 
